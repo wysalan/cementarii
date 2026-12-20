@@ -9,10 +9,10 @@ import {
   index,
   check,
 } from "drizzle-orm/pg-core";
-import { locale, weaponType, timestamps } from "../shared";
+import { locale, weaponType, contentStatus, timestamps } from "../shared";
 import { gameVersions } from "../core/versions";
 import { materials } from "../core/materials";
-import type { WeaponStats, RefinementParams } from "../types";
+import type { WeaponStats, RefinementParams, SourceRefs } from "../types";
 
 /** 武器總表 */
 export const weapons = pgTable(
@@ -29,6 +29,8 @@ export const weapons = pgTable(
     releasedIn: text()
       .notNull()
       .references(() => gameVersions.version),
+    status: contentStatus().notNull().default("draft"),
+    sourceRefs: jsonb().$type<SourceRefs>().notNull().default({}),
     ...timestamps,
   },
   (t) => [

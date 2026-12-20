@@ -14,7 +14,7 @@ import {
   index,
   check,
 } from "drizzle-orm/pg-core";
-import { locale, element, weaponType, timestamps } from "../shared";
+import { locale, element, weaponType, contentStatus, timestamps } from "../shared";
 import { gameVersions } from "../core/versions";
 import { materials } from "../core/materials";
 import type {
@@ -25,6 +25,7 @@ import type {
   VoiceActors,
   Story,
   Voiceline,
+  SourceRefs,
 } from "../types";
 
 /** 體型 */
@@ -64,6 +65,8 @@ export const characters = pgTable(
       .references(() => gameVersions.version), // 實裝版本
     releasedAt: timestamp({ withTimezone: true }), // 實裝時間
     enhancedIn: text().references(() => gameVersions.version), // 角色加強實裝版本
+    status: contentStatus().notNull().default("draft"),
+    sourceRefs: jsonb().$type<SourceRefs>().notNull().default({}),
     ...timestamps,
   },
   (t) => [

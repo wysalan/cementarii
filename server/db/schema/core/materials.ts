@@ -1,6 +1,16 @@
 import { sql } from "drizzle-orm";
-import { pgTable, integer, smallint, text, primaryKey, index, check } from "drizzle-orm/pg-core";
+import {
+  pgTable,
+  integer,
+  smallint,
+  text,
+  jsonb,
+  primaryKey,
+  index,
+  check,
+} from "drizzle-orm/pg-core";
 import { locale, timestamps } from "../shared";
+import type { SourceRefs } from "../types";
 
 /** 素材總表 */
 export const materials = pgTable(
@@ -10,6 +20,7 @@ export const materials = pgTable(
     category: text().notNull(), // AVATAR_MATERIAL、EXCHANGE、CONSUME、EXP_FRUIT、ADSORBATE
     rarity: smallint().notNull(),
     icon: text().notNull(), // UI_ItemIcon_202
+    sourceRefs: jsonb().$type<SourceRefs>().notNull().default({}),
     ...timestamps,
   },
   (t) => [

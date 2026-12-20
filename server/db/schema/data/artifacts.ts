@@ -5,11 +5,13 @@ import {
   integer,
   smallint,
   text,
+  jsonb,
   primaryKey,
   foreignKey,
   check,
 } from "drizzle-orm/pg-core";
-import { locale, timestamps } from "../shared";
+import { locale, contentStatus, timestamps } from "../shared";
+import type { SourceRefs } from "../types";
 import { gameVersions } from "../core/versions";
 
 /** 聖遺物部位 */
@@ -32,6 +34,8 @@ export const artifactSets = pgTable(
     releasedIn: text()
       .notNull()
       .references(() => gameVersions.version),
+    status: contentStatus().notNull().default("draft"),
+    sourceRefs: jsonb().$type<SourceRefs>().notNull().default({}),
     ...timestamps,
   },
   (t) => [
