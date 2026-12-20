@@ -165,7 +165,13 @@ const TRAVELER_RELEASED_IN: Partial<Record<Element, string>> = {
   dendro: "3.0",
   hydro: "4.0",
   pyro: "5.3",
-  cryo: "5.6",
+  cryo: "7.0",
+};
+
+/** Yatta 的時間不符合 releasedAtOf 規則的角色，直接指定實裝時間 */
+export const RELEASED_AT_OVERRIDES: Record<string, string> = {
+  klee: "2020-10-20T18:00:00+08:00", // Yatta 記成開服，實際是 1.0 下半卡池
+  sigewinne: "2024-06-25T18:00:00+08:00", // Yatta 比下半卡池晚了一天多
 };
 
 export const MORA_ID = 202;
@@ -206,6 +212,24 @@ export function inferVersion(versions: VersionDate[], at: Date) {
   // 每個版本 42 天，既有角色最晚在版本開始後 28 天實裝；超過 35 天表示所屬的版本還沒加進資料表
   if (found && at.getTime() - found.start > (35 + 2) * 86400e3) return null;
   return found?.version ?? null;
+}
+
+const HOUR = 3600e3;
+
+/**
+ * 把 Yatta 的實裝時間換成實際的時間（UTC+8）
+ * - Yatta 把上半實裝的記成更新日前一天的 05:00 或 06:00 → 更新日 06:00
+ * - 下半卡池實裝的記成卡池開始後 5～6 小時 → 之前最近的 18:00（下半卡池的開始時間）
+ * - at 為 null（旅行者）時一律是更新日 06:00；版本沒有更新日時照原樣回傳
+ */
+export function releasedAtOf(versions: VersionDate[], version: string | null, at: Date | null) {
+  const releasedOn = versions.find((v) => v.version === version)?.releasedOn;
+  if (!releasedOn) return at;
+  const start = new Date(`${releasedOn}T06:00:00+08:00`);
+  if (!at || at.getTime() < start.getTime() + 24 * HOUR) return start;
+  // 換成 UTC+8 後往前退 18 小時，取那天的 18:00
+  const day = new Date(at.getTime() + (8 - 18) * HOUR).toISOString().slice(0, 10);
+  return new Date(`${day}T18:00:00+08:00`);
 }
 
 /** 天賦倍率：只留任一等級不為 0 的參數；替代衝刺只有 1 級，重複補滿 15 級 */
@@ -432,7 +456,14 @@ export async function yattaCharacterOf({
   const extraProps = Object.entries((y.upgrade.propOther ?? {}) as Record<string, number>).filter(
     ([type]) => type !== substat,
   );
-  const releasedAt = new Date((y.release as number) * 1000);
+  const yattaReleasedAt = new Date((y.release as number) * 1000);
+  const releasedIn = traveler
+    ? (TRAVELER_RELEASED_IN[traveler.element] ?? null)
+    : inferVersion(versions, yattaReleasedAt);
+  const releasedAt =
+    slug in RELEASED_AT_OVERRIDES
+      ? new Date(RELEASED_AT_OVERRIDES[slug]!)
+      : (releasedAtOf(versions, releasedIn, traveler ? null : yattaReleasedAt) ?? yattaReleasedAt);
   const association = `ASSOC_${required(y.region, "region")}`;
   const row = {
     gameId,
@@ -469,9 +500,7 @@ export async function yattaCharacterOf({
       })),
     }),
     images,
-    releasedIn: traveler
-      ? (TRAVELER_RELEASED_IN[traveler.element] ?? null)
-      : inferVersion(versions, releasedAt),
+    releasedIn,
     releasedAt,
     enhancedIn,
   };

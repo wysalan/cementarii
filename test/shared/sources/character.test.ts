@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inferVersion } from "../../../shared/sources/character";
+import { inferVersion, releasedAtOf } from "../../../shared/sources/character";
 
 const versions = [
   { version: "5.3", releasedOn: "2025-01-01" },
@@ -29,4 +29,31 @@ test("inferVersion：實裝時間離最新版本開始超過 35 天時，視為�
   ];
   assert.equal(inferVersion(versions, new Date("2026-11-25T10:00:00Z")), "7.2");
   assert.equal(inferVersion(versions, new Date("2026-12-14T22:00:00Z")), null);
+});
+
+test("releasedAtOf：上半實裝的記成更新日前一天，換成更新日 06:00", () => {
+  const v = [{ version: "7.0", releasedOn: "2026-08-12" }];
+  const expected = new Date("2026-08-12T06:00:00+08:00");
+  assert.deepEqual(releasedAtOf(v, "7.0", new Date("2026-08-11T05:00:00+08:00")), expected);
+  assert.deepEqual(releasedAtOf(v, "7.0", new Date("2026-08-11T06:00:00+08:00")), expected);
+  assert.deepEqual(releasedAtOf(v, "7.0", new Date("2026-08-12T10:00:00+08:00")), expected);
+});
+
+test("releasedAtOf：下半實裝的換成之前最近的 18:00", () => {
+  const v = [{ version: "6.6", releasedOn: "2026-05-20" }];
+  const expected = new Date("2026-06-09T18:00:00+08:00");
+  assert.deepEqual(releasedAtOf(v, "6.6", new Date("2026-06-09T23:00:00+08:00")), expected);
+  assert.deepEqual(releasedAtOf(v, "6.6", new Date("2026-06-10T00:00:00+08:00")), expected);
+  assert.deepEqual(releasedAtOf(v, "6.6", new Date("2026-06-10T10:00:00+08:00")), expected);
+});
+
+test("releasedAtOf：沒有 Yatta 時間時是更新日 06:00，版本沒有更新日時照原樣回傳", () => {
+  const v = [
+    { version: "7.0", releasedOn: "2026-08-12" },
+    { version: "7.4", releasedOn: null },
+  ];
+  assert.deepEqual(releasedAtOf(v, "7.0", null), new Date("2026-08-12T06:00:00+08:00"));
+  const at = new Date("2027-01-26T05:00:00+08:00");
+  assert.equal(releasedAtOf(v, "7.4", at), at);
+  assert.equal(releasedAtOf(v, null, at), at);
 });
