@@ -4,8 +4,8 @@ export default defineCachedEventHandler(async (event) => {
   const lang = await getLocale(event);
 
   const character = await db.query.characters.findFirst({
-    where: (c, { eq }) => eq(c.slug, slug),
-    columns: { id: false, createdAt: false, updatedAt: false },
+    where: (c, { and, eq }) => and(eq(c.slug, slug), eq(c.status, "published")),
+    columns: { id: false, status: false, sourceRefs: false, createdAt: false, updatedAt: false },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),

@@ -4,8 +4,8 @@ export default defineCachedEventHandler(async (event) => {
   const lang = await getLocale(event);
 
   const weapon = await db.query.weapons.findFirst({
-    where: (w, { eq }) => eq(w.slug, slug),
-    columns: { createdAt: false, updatedAt: false },
+    where: (w, { and, eq }) => and(eq(w.slug, slug), eq(w.status, "published")),
+    columns: { status: false, sourceRefs: false, createdAt: false, updatedAt: false },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),

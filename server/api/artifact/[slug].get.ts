@@ -4,8 +4,8 @@ export default defineCachedEventHandler(async (event) => {
   const lang = await getLocale(event);
 
   const artifact = await db.query.artifactSets.findFirst({
-    where: (a, { eq }) => eq(a.slug, slug),
-    columns: { createdAt: false, updatedAt: false },
+    where: (a, { and, eq }) => and(eq(a.slug, slug), eq(a.status, "published")),
+    columns: { status: false, sourceRefs: false, createdAt: false, updatedAt: false },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),

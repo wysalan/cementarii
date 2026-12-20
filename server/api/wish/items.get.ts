@@ -8,11 +8,13 @@ export default defineCachedEventHandler(async (event) => {
 
   const [characters, weapons] = await Promise.all([
     db.query.characters.findMany({
-      where: (c, { notInArray }) => notInArray(c.gameId, TRAVELER_IDS),
+      where: (c, { and, eq, notInArray }) =>
+        and(notInArray(c.gameId, TRAVELER_IDS), eq(c.status, "published")),
       columns: { gameId: true, slug: true, rarity: true, images: true },
       with: { i18n: { where: (t, { eq }) => eq(t.locale, lang), columns: { name: true } } },
     }),
     db.query.weapons.findMany({
+      where: (w, { eq }) => eq(w.status, "published"),
       columns: { id: true, slug: true, rarity: true, images: true },
       with: { i18n: { where: (t, { eq }) => eq(t.locale, lang), columns: { name: true } } },
     }),

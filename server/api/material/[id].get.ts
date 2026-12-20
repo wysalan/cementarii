@@ -7,7 +7,7 @@ export default defineCachedEventHandler(async (event) => {
   const material = Number.isSafeInteger(id)
     ? await db.query.materials.findFirst({
         where: (m, { eq }) => eq(m.id, id),
-        columns: { createdAt: false, updatedAt: false },
+        columns: { sourceRefs: false, createdAt: false, updatedAt: false },
         with: {
           i18n: {
             where: (t, { eq }) => eq(t.locale, lang),
