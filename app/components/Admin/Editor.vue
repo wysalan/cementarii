@@ -237,6 +237,7 @@ const tabs = computed(() => [
           <UTooltip :text="dirty ? '先儲存修改' : ''" :disabled="!dirty">
             <UButton
               :label="status === 'published' ? '改回草稿' : '發布'"
+              :aria-label="status === 'published' ? '改回草稿' : '發布'"
               :icon="status === 'published' ? 'i-lucide-eye-off' : 'i-lucide-send'"
               :disabled="dirty"
               :loading="publishing"

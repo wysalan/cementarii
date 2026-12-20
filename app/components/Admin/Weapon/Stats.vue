@@ -44,7 +44,7 @@ function setSubstat(v: unknown) {
         @update:model-value="setSubstat"
       />
     </UFormField>
-    <div />
+    <div class="hidden sm:block" />
     <template v-if="state.substatType">
       <UFormField label="1 級副詞條數值" name="stats.base.substat">
         <UInput v-model.number="stats.base.substat" type="number" step="any" class="w-full" />
