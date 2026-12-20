@@ -21,22 +21,65 @@ import * as t from "../server/db/schema";
 import type {
   AbilityParameters,
   CharacterImages,
-  CharacterStats,
   Glossary,
-  RefinementParams,
   Story,
-  VoiceActors,
   Voiceline,
-  WeaponStats,
 } from "../server/db/schema/types";
+import {
+  fetchHoyowiki,
+  HOYOWIKI_MENU,
+  HOYOWIKI_PAGE_SIZE,
+  hoyowikiEntryRequest,
+  hoyowikiListRequest,
+  hoyowikiTalentQuotes,
+  type HoyowikiRequest,
+} from "../shared/sources/hoyowiki";
+import { inferLinkAliases } from "../shared/sources/glossary";
+import { LUNARIS_URL, R2_URL, r2Images } from "../shared/sources/images";
+import {
+  alignVoicelines,
+  diffStories,
+  diffVoicelines,
+  mergeStories,
+  mergeVoicelines,
+  type LoreDiff,
+} from "../shared/sources/lore";
+import {
+  AbilityParametersSchema,
+  CostSchema,
+  GlossarySchema,
+  ImagesSchema,
+  nonEmpty,
+  RefinementParamsSchema,
+  VoiceActorsSchema,
+  WeaponStatsSchema,
+  CharacterStatsSchema,
+} from "../shared/sources/schemas";
+import {
+  canonicalJson,
+  emptyToNull,
+  mapCode,
+  required,
+  slugify,
+  yattaText,
+} from "../shared/sources/text";
+import {
+  BODY_TYPE_MAP,
+  cleanSources,
+  ELEMENT_MAP,
+  fetchYatta,
+  loreOf,
+  WEAPON_TYPE_MAP,
+  yattaAttributes,
+  yattaMaterialOf,
+  yattaRelatedEffects,
+} from "../shared/sources/yatta";
 
 const LOCALE = "zh-TW" as const;
 const GDB_OPTIONS = { resultLanguage: gdb.Language.ChineseTraditional };
 const CACHE_DIR = path.resolve("node_modules/.cache/genshin-import");
 /** 圖片的下載位置：.cache/<R2 上的路徑>.webp，資料夾與 R2 相同（avatar-icon/、skill-icon/…） */
 const ASSET_DIR = path.resolve(".cache");
-const R2_URL = "https://assets.cementarii.net";
-const LUNARIS_URL = "https://api.lunaris.moe/data/assets";
 
 /** --help 顯示的說明 */
 const HELP = `從 genshin-db（主）與 Yatta API（輔）產生資料，寫入 DATABASE_URL 指向的資料庫（本機，直連 Neon）
@@ -93,48 +136,6 @@ const HELP = `從 genshin-db（主）與 Yatta API（輔）產生資料，寫入
   - glossary 的 linkTo* 別名：匯入與 --sync-abilities 會自動補上能唯一對應的，列為「不處理」的才要手動補`;
 
 /**
- * 圖片檔名中的遊戲內部名稱 → R2 上使用的名稱
- * （UI_AvatarIcon_Qin → UI_AvatarIcon_Jean；UI_Costume_QinCostumeSea → UI_Costume_JeanCostumeSea）
- */
-const R2_NAME_KEYS: Record<string, string> = {
-  Qin: "Jean",
-  Ambor: "Amber",
-  Noel: "Noelle",
-  Feiyan: "Yanfei",
-  Tohma: "Thoma",
-  Shougun: "Shogun",
-  Heizo: "Heizou",
-  Momoka: "Kirara",
-  Baizhuer: "Baizhu",
-  Alhatham: "Alhaitham",
-  Yae: "YaeMiko",
-  Linette: "Lynette",
-  Liney: "Lyney",
-  Liuyun: "Xianyun",
-  Olorun: "Ororon",
-  SkirkNew: "Skirk",
-  MarionetteNew: "Sandrone",
-  MannequinBoy: "Manekin",
-  MannequinGirl: "Manekina",
-  Aether: "PlayerBoy", // 旅行者的立繪
-  Lumine: "PlayerGirl",
-};
-
-/** 轉成 R2 上的圖片檔名 */
-function r2FileName(name: string) {
-  return name
-    .replace("UI_AvaratIcon_", "UI_AvatarIcon_") // 舊資料的拼字錯誤
-    .replace(
-      /^(UI_AvatarIcon_|UI_Gacha_AvatarImg_|UI_Costume_)([A-Z][A-Za-z]*?)(?=Costume|$)/,
-      (_, prefix: string, key: string) => prefix + (R2_NAME_KEYS[key] ?? key),
-    );
-}
-const r2Images = (images: CharacterImages): CharacterImages => ({
-  icon: r2FileName(images.icon),
-  gacha: r2FileName(images.gacha),
-});
-
-/**
  * 精煉的覆寫：R1 的特效說明與 R2～R5 不同時，genshin-db 與 Yatta 的 r1.values 都會錯位
  * - r1：R1 的參數，對應說明的 {0}、{1}…
  * - r1Missing：R2～R5 才有的文字；說明中的這段換成新的佔位符，R1 為空字串
@@ -151,166 +152,10 @@ const REFINEMENT_OVERRIDES: Record<number, { r1: string[]; r1Missing?: string }>
 /** 一般情況下拿不到的特殊道具，不匯入（「一心傳」名刀：一心傳任務中途的半成品） */
 const EXCLUDED_WEAPON_IDS = new Set([11419, 11420, 11421]);
 
-// ---------- 驗證（與 server/db/schema/types.ts 的型別對齊） ----------
-
-const nonEmpty = z.string().min(1);
-const textMap = z.record(z.string(), z.string());
-
-const CharacterStatsSchema = z.strictObject({
-  base: z.strictObject({
-    hp: z.number(),
-    attack: z.number(),
-    defense: z.number(),
-    ascensionStat: z.number(),
-    extra: z.record(z.string().startsWith("FIGHT_PROP_"), z.number()).optional(),
-  }),
-  curves: z.strictObject({ hp: nonEmpty, attack: nonEmpty, defense: nonEmpty }),
-  ascensionStat: nonEmpty,
-  promotions: z
-    .array(
-      z.strictObject({
-        maxLevel: z.number().int(),
-        hp: z.number(),
-        attack: z.number(),
-        defense: z.number(),
-        ascensionStat: z.number(),
-      }),
-    )
-    .length(7),
-}) satisfies z.ZodType<CharacterStats>;
-
-const ImagesSchema = z.strictObject({
-  icon: nonEmpty,
-  gacha: nonEmpty,
-}) satisfies z.ZodType<CharacterImages>;
-
-const GlossarySchema = z.strictObject({
-  linkToEffect: textMap,
-  linkToTalent: textMap,
-  linkToPassive: textMap,
-  linkToConstellation: textMap,
-  relatedEffects: textMap,
-}) satisfies z.ZodType<Glossary>;
-
-const VoiceActorsSchema = z.strictObject({
-  en: z.string(),
-  ja: z.string(),
-  ko: z.string(),
-  zhCN: z.string(),
-}) satisfies z.ZodType<VoiceActors>;
-
-const StorySchema = z.strictObject({
-  title: nonEmpty,
-  text: z.string(),
-  title2: nonEmpty.optional(),
-  text2: nonEmpty.optional(),
-  tips: nonEmpty.optional(),
-}) satisfies z.ZodType<Story>;
-
-const VoicelineSchema = z.strictObject({
-  type: z.enum(["friendship", "battle"]),
-  title: nonEmpty,
-  text: nonEmpty,
-  tips: nonEmpty.optional(),
-  tasks: z
-    .array(
-      z.strictObject({
-        type: z.enum(["finishMainQuest", "finishSubQuest"]),
-        questList: z
-          .array(
-            z.strictObject({
-              id: z.number().int(),
-              chapterId: z.number().int().optional(),
-              chapterTitle: z.string().optional(),
-              questTitle: z.string().optional(),
-            }),
-          )
-          .min(1),
-      }),
-    )
-    .min(1)
-    .optional(),
-}) satisfies z.ZodType<Voiceline>;
-
-const AbilityParametersSchema = z.record(
-  z.string(),
-  z.array(z.number()).length(15),
-) satisfies z.ZodType<AbilityParameters>;
-
-const WeaponStatsSchema = z.strictObject({
-  base: z.strictObject({ attack: z.number(), substat: z.number().optional() }),
-  curves: z.strictObject({ attack: nonEmpty, substat: nonEmpty.optional() }),
-  promotions: z.array(z.strictObject({ maxLevel: z.number().int(), attack: z.number() })).min(5),
-}) satisfies z.ZodType<WeaponStats>;
-
-// 參數可以是空字串：REFINEMENT_OVERRIDES 的 r1Missing 在 R1 為空
-const RefinementParamsSchema = z.array(
-  z.array(z.string()).length(5),
-) satisfies z.ZodType<RefinementParams>;
-
-// genshin-db 的素材另外帶有 name，只取 id 與 count
-const CostSchema = z.array(z.object({ id: z.number().int(), count: z.number().int().positive() }));
-
 // ---------- 轉換用的小工具 ----------
 
 /** 項目無法產生時丟出，主流程會略過並列出原因（與資料錯誤分開） */
 class SkipError extends Error {}
-
-/** Yatta 的換行是字面上的 \n；{LINK#N11310001} 只保留 {LINK}；<i> 改成 <em> */
-const yattaText = (s: string | null | undefined) =>
-  s
-    ? s
-        // 時區變數（例如愛可菲「每週一凌晨4點重置。{TIMEZONE}」）在遊戲中會換成伺服器時區，網站上不顯示；
-        // 開頭的 # 是標記文字含有變數用的，一起去掉（其他含變數的文字保留 #，由前端 parser 去掉）
-        .replace(/^#([^]*)\{TIMEZONE\}/, "$1")
-        .replace(/\\n/g, "\n")
-        .replace(/LINK#[A-Z]+\d+/g, "LINK")
-        // 沒有內容的連結（官方文字的錯誤，例如瓦列里普攻結尾的 {LINK#N11370002}{/LINK}）整個移除
-        .replace(/\{LINK\}\s*\{\/LINK\}/g, "")
-        .replace(/<(\/?)i>/g, "<$1em>")
-    : null;
-
-/** 必填的文字欄位，空白時丟出含欄位名稱的錯誤 */
-const required = (value: unknown, label: string) => {
-  if (typeof value !== "string" || !value) throw new Error(`${label} 是空的`);
-  return value;
-};
-
-/** 空字串一律轉成 NULL */
-const emptyToNull = (s: string | null | undefined) => (s ? s : null);
-
-/** 依對照表轉換代號，遇到不認得的值立刻停下 */
-function mapCode<T extends string>(map: Record<string, T>, code: string, label: string): T {
-  const value = map[code];
-  if (!value) throw new Error(`未知的${label}：${code}`);
-  return value;
-}
-
-const ELEMENT_MAP = {
-  ELEMENT_PYRO: "pyro",
-  ELEMENT_HYDRO: "hydro",
-  ELEMENT_ANEMO: "anemo",
-  ELEMENT_ELECTRO: "electro",
-  ELEMENT_DENDRO: "dendro",
-  ELEMENT_CRYO: "cryo",
-  ELEMENT_GEO: "geo",
-} as const;
-
-const WEAPON_TYPE_MAP = {
-  WEAPON_SWORD_ONE_HAND: "sword",
-  WEAPON_CLAYMORE: "claymore",
-  WEAPON_POLE: "polearm",
-  WEAPON_BOW: "bow",
-  WEAPON_CATALYST: "catalyst",
-} as const;
-
-const BODY_TYPE_MAP = {
-  BODY_BOY: "boy",
-  BODY_GIRL: "girl",
-  BODY_LADY: "lady",
-  BODY_MALE: "male",
-  BODY_LOLI: "loli",
-} as const;
 
 type Element = (typeof t.element.enumValues)[number];
 
@@ -319,8 +164,6 @@ function travelerOf(slug: string) {
   const m = /^(aether|lumine)-([a-z]+)$/.exec(slug);
   return m ? { variant: m[1]!, element: m[2] as Element } : null;
 }
-
-const BATTLE_START = "元素戰技·其一";
 
 /**
  * 角色加強（魔導·秘儀）的實裝版本：Yatta 以 buff 標記加強角色，加強後的天賦與命之座說明在 descriptionBuff，
@@ -424,21 +267,6 @@ const LEVEL_BREAK_COSTS = [
   { kind: "ascension" as const, stage: 8, materialId: 104300, count: 2 },
 ];
 
-/**
- * 語音解鎖條件裡值為 null 的欄位（例如 questTitle）直接拿掉；
- * 缺少翻譯時 Yatta 會把標題回傳成文本雜湊（數字，例如 2971500783），同樣拿掉
- */
-const tasksWithoutNull = (task: { type: string; questList: Record<string, unknown>[] }) => ({
-  type: task.type,
-  questList: task.questList.map((q) =>
-    Object.fromEntries(
-      Object.entries(q).filter(
-        ([k, v]) => v != null && !(k.endsWith("Title") && typeof v !== "string"),
-      ),
-    ),
-  ),
-});
-
 /** 突破素材 ascend1～ascend6 → [stage, items] */
 const ascensionStagesOf = (costs: Record<string, unknown>) =>
   Object.entries(costs).map(([key, items]) => {
@@ -470,24 +298,13 @@ async function yatta(endpoint: string, lang = "cht"): Promise<any> {
   const file = path.join(CACHE_DIR, `${key.replace(/\//g, "_")}.json`);
   if (!fs.existsSync(file) || (refreshYatta && !refreshed.has(key))) {
     refreshed.add(key);
-    const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}`);
-    if (!res.ok) throw new Error(`Yatta ${key}：HTTP ${res.status}`);
+    const data = await fetchYatta(endpoint, lang);
     fs.mkdirSync(CACHE_DIR, { recursive: true });
-    fs.writeFileSync(file, await res.text());
+    fs.writeFileSync(file, JSON.stringify({ data }));
     await new Promise((r) => setTimeout(r, 1000));
   }
   return JSON.parse(fs.readFileSync(file, "utf8")).data;
 }
-
-/** 英文名稱 → slug（Hu Tao → hu-tao；King's Squire → kings-squire），與既有資料的 slug 規則一致 */
-const slugify = (name: string) =>
-  name
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/['’"“”]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
 
 /** genshin-db 收錄的所有角色、武器、聖遺物（slug 與遊戲 ID），依 ID 排序 */
 function gdbTargets() {
@@ -536,19 +353,14 @@ function gdbIndex<T extends { id: number }>(query: (q: string, o: object) => unk
   return new Map(all.map((x) => [x.id, x]));
 }
 
-const HOYOWIKI_HEADERS = { "x-rpc-language": "zh-tw", Referer: "https://wiki.hoyolab.com/" };
-
 /** HoYoWiki API（快取方式與 yatta 相同，--refresh 時重新抓取） */
-async function hoyowiki(key: string, load: () => Promise<Response>): Promise<any> {
+async function hoyowiki(key: string, request: HoyowikiRequest): Promise<any> {
   const file = path.join(CACHE_DIR, `hoyowiki_${key}.json`);
   if (!fs.existsSync(file) || (refreshYatta && !refreshed.has(`hoyowiki/${key}`))) {
     refreshed.add(`hoyowiki/${key}`);
-    const res = await load();
-    if (!res.ok) throw new Error(`HoYoWiki ${key}：HTTP ${res.status}`);
-    const json = await res.json();
-    if (json.retcode !== 0) throw new Error(`HoYoWiki ${key}：${json.message}`);
+    const data = await fetchHoyowiki(request);
     fs.mkdirSync(CACHE_DIR, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(json));
+    fs.writeFileSync(file, JSON.stringify({ data }));
     await new Promise((r) => setTimeout(r, 500));
   }
   return JSON.parse(fs.readFileSync(file, "utf8")).data;
@@ -560,43 +372,15 @@ function hoyowikiEntryIds() {
   return (hoyowikiEntries ??= (async () => {
     const ids = new Map<string, string>();
     for (let page = 1; ; page++) {
-      const data = await hoyowiki(`list_${page}`, () =>
-        fetch("https://sg-act-public-api.hoyolab.com/hoyowiki/genshin/wapi/get_entry_page_list", {
-          method: "POST",
-          headers: { ...HOYOWIKI_HEADERS, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            filters: [],
-            menu_id: "2",
-            page_num: page,
-            page_size: 30,
-            use_es: true,
-          }),
-        }),
+      const data = await hoyowiki(
+        `list_${page}`,
+        hoyowikiListRequest(HOYOWIKI_MENU.characters, page),
       );
       for (const e of data.list) ids.set(e.name, e.entry_page_id);
-      if (page * 30 >= Number(data.total) || !data.list.length) break;
+      if (page * HOYOWIKI_PAGE_SIZE >= Number(data.total) || !data.list.length) break;
     }
     return ids;
   })());
-}
-
-/**
- * HoYoWiki 技能描述結尾的引言：結尾連續、整行包在 <i> 或 <em> 裡的行
- * （舊角色是 <i>…</i><br/>，新角色是 <p><em>…</em></p>），拿掉標籤後以換行連接；
- * 性別用字「妳/你」改成與 Yatta 相同的 {F#妳}{M#你}。已用 191 個既有引言驗證
- */
-function hoyowikiQuote(desc: string) {
-  const lines = desc
-    .replace(/<br\s*\/?>|<\/p>/g, "\n")
-    .replace(/<p>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .split("\n")
-    .map((l) => l.trim());
-  while (lines.length && !lines.at(-1)) lines.pop();
-  const quote: string[] = [];
-  while (lines.length && /^<(i|em)>[\s\S]*<\/\1>$/.test(lines.at(-1)!))
-    quote.unshift(lines.pop()!.replace(/<[^>]*>/g, ""));
-  return quote.length ? quote.join("\n").replace(/妳\/你/g, "{F#妳}{M#你}") : null;
 }
 
 /** 角色在 HoYoWiki 上各技能的引言（技能名稱 → 引言）；wiki 上找不到角色時為空 */
@@ -604,162 +388,15 @@ async function hoyowikiQuotes(characterName: string) {
   const id = (await hoyowikiEntryIds()).get(characterName);
   const quotes = new Map<string, string>();
   if (!id) return quotes;
-  const data = await hoyowiki(`entry_${id}`, () =>
-    fetch(
-      `https://sg-act-public-api-static.hoyolab.com/hoyowiki/genshin/wapi/entry_page?entry_page_id=${id}`,
-      { headers: HOYOWIKI_HEADERS },
-    ),
-  );
-  for (const m of data.page.modules)
-    for (const c of m.components)
-      if (c.component_id === "talent")
-        for (const t of JSON.parse(c.data).list) {
-          const q = hoyowikiQuote(t.desc);
-          if (q) quotes.set(t.title, q);
-        }
+  const data = await hoyowiki(`entry_${id}`, hoyowikiEntryRequest(id));
+  for (const [title, q] of hoyowikiTalentQuotes(data)) quotes.set(title, q);
   return quotes;
 }
 
 // ---------- 角色 ----------
 
-/** 故事與語音（Yatta avatarFetter）；旅行者的各元素共用同一份 */
-function loreOf(slug: string, fetter: any, isTraveler: boolean) {
-  // 「元素戰技·其一」之前是友好度語音；之後是戰鬥語音，但旅行者排在後面的地區話題（關於…）算友好度
-  const quotes = Object.values(fetter.quotes) as any[];
-  const battleStart = quotes.findIndex((q) => q.title === BATTLE_START);
-  // 奇偶沒有故事與語音
-  if (quotes.length && battleStart < 0) throw new Error(`${slug} 找不到「${BATTLE_START}」`);
-  return {
-    locale: LOCALE,
-    stories: (Object.values(fetter.story) as any[]).map((s) =>
-      StorySchema.parse({
-        title: s.title,
-        text: yattaText(s.text) ?? "",
-        ...(s.title2 ? { title2: s.title2 } : {}),
-        ...(s.text2 ? { text2: yattaText(s.text2) } : {}),
-        ...(s.tips ? { tips: yattaText(s.tips) } : {}),
-      }),
-    ),
-    voicelines: quotes.map((q, i) =>
-      VoicelineSchema.parse({
-        type:
-          i < battleStart || (isTraveler && q.title.startsWith("關於")) ? "friendship" : "battle",
-        title: q.title,
-        text: yattaText(q.text),
-        ...(q.tips ? { tips: q.tips } : {}),
-        ...(q.tasks?.length ? { tasks: q.tasks.map(tasksWithoutNull) } : {}),
-      }),
-    ),
-  };
-}
-
 /** 空、熒的遊戲 ID */
 const TRAVELER_IDS = { aether: 10000005, lumine: 10000007 } as const;
-
-/** 與鍵的順序無關的 JSON（jsonb 會重新排列物件的鍵） */
-function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object")
-    return `{${Object.keys(value)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`)
-      .join(",")}}`;
-  return JSON.stringify(value);
-}
-
-/**
- * 從 Yatta 天賦的 promote（各等級的說明與參數）產生 genshin-db 格式的 labels 與 parameters，
- * 只用於 genshin-db 沒有天賦的角色（奇偶）；已用 72 位角色的 216 個天賦驗證與 genshin-db 完全一致
- */
-function yattaAttributes(yt: any) {
-  const levels = Object.values(yt.promote ?? {}) as { description: string[]; params: number[] }[];
-  if (levels.length !== 15) throw new Error(`「${yt.name}」的天賦等級有 ${levels.length} 級`);
-  // genshin-db 只保留任一等級不為 0 的參數
-  const used = levels[0]!.params.flatMap((_, i) =>
-    levels.some((l) => l.params[i] !== 0) ? [i] : [],
-  );
-  return {
-    labels: levels[0]!.description.filter(Boolean),
-    parameters: Object.fromEntries(
-      used.map((i) => [`param${i + 1}`, levels.map((l) => l.params[i]!)]),
-    ),
-  };
-}
-
-const LINK_ALIAS_KEYS = [
-  "linkToEffect",
-  "linkToTalent",
-  "linkToPassive",
-  "linkToConstellation",
-] as const;
-type LinkAliasKey = (typeof LINK_ALIAS_KEYS)[number];
-const LINK_ALIAS_KEY_OF: Record<string, LinkAliasKey> = {
-  normal_attack: "linkToTalent",
-  elemental_skill: "linkToTalent",
-  elemental_burst: "linkToTalent",
-  alternate_sprint: "linkToTalent",
-  passive: "linkToPassive",
-  constellation: "linkToConstellation",
-};
-/** 與 app/utils/parser.ts 的 stripKeyword 相同 */
-const stripKeyword = (s: string) => s.replace(/[「」『』《》〈〉]/g, "").trim();
-
-/**
- * 找出 {LINK} 關鍵字中，前端（app/utils/parser.ts 的 resolveLink）對不到的，補上 glossary 的 linkTo* 別名：
- * 依序在 relatedEffects 的名稱（包含關鍵字者，例如 強化效果 → 額外強化效果）、relatedEffects 的說明、
- * 天賦、固有天賦、命之座的描述中尋找提到關鍵字的項目，只有一個符合時才加入；
- * 多個符合時，若只有一個的名稱包含關鍵字（夜魂加持 → 夜魂加持·伊法）就選它，其餘只列出不處理。
- * 既有的別名不會被修改
- */
-function inferLinkAliases(
-  glossary: Glossary,
-  abilities: { kind: string; i18n: { name: string; description: string } }[],
-) {
-  // 搜尋用的純文字：去掉 {LINK}…{/LINK}（避免對到連結本身）與標籤
-  const plain = (s: string) => s.replace(/\{LINK\}.*?\{\/LINK\}/g, "").replace(/<[^>]*>/g, "");
-  const effects = glossary.relatedEffects ?? {};
-  const names = new Set(abilities.map((a) => a.i18n.name));
-  const keywords = new Set(
-    [...abilities.map((a) => a.i18n.description), ...Object.values(effects)].flatMap((text) =>
-      [...text.matchAll(/\{LINK\}(.*?)\{\/LINK\}/g)].map((m) =>
-        stripKeyword(m[1]!.replace(/<[^>]*>/g, "")),
-      ),
-    ),
-  );
-  const added: { key: LinkAliasKey; keyword: string; target: string }[] = [];
-  const skipped: string[] = [];
-  for (const kw of keywords) {
-    if (!kw || names.has(kw) || kw in effects || LINK_ALIAS_KEYS.some((k) => glossary[k]?.[kw]))
-      continue;
-    const keyHits = Object.keys(effects).filter((name) => name.includes(kw));
-    let hits = keyHits.length
-      ? keyHits
-      : Object.entries(effects)
-          .filter(([, text]) => plain(text).includes(kw))
-          .map(([name]) => name);
-    let key: LinkAliasKey | undefined = hits.length ? "linkToEffect" : undefined;
-    for (const k of ["linkToTalent", "linkToPassive", "linkToConstellation"] as const) {
-      if (key) break;
-      hits = [
-        ...new Set(
-          abilities
-            .filter(
-              (a) => LINK_ALIAS_KEY_OF[a.kind] === k && plain(a.i18n.description).includes(kw),
-            )
-            .map((a) => a.i18n.name),
-        ),
-      ];
-      if (hits.length) key = k;
-    }
-    const named = hits.filter((name) => name.includes(kw));
-    if (hits.length > 1 && named.length === 1) hits = named;
-    if (key && hits.length === 1) added.push({ key, keyword: kw, target: hits[0]! });
-    else skipped.push(key ? `「${kw}」有多個符合：${hits.join("、")}` : `「${kw}」找不到對應`);
-  }
-  const merged = structuredClone(glossary);
-  for (const a of added) (merged[a.key] ??= {})[a.keyword] = a.target;
-  return { glossary: merged, added, skipped };
-}
 
 function buildCharacterFactory() {
   const gdbCharacters = gdbIndex<any>(gdb.characters);
@@ -1034,24 +671,7 @@ function buildCharacterFactory() {
       enhancedIn,
     };
 
-    // 名詞說明裡的 {PARAM#P1312101|3S1} 依 params 代入數值；結尾的 :I 表示以整數顯示（{PARAM#P1402201|3S1:I}）
-    const effects = (Object.values(y.dictionary?.effectsInfo ?? {}) as any[]).map((e) => [
-      e.name as string,
-      yattaText(
-        (e.description as string).replace(/\{PARAM#([^}]+)\}/g, (_, full: string) => {
-          const [ref, display] = full.split(":") as [string, string | undefined];
-          if (display !== undefined && display !== "I")
-            throw new Error(`${slug} 的名詞「${e.name}」的參數 ${full} 有未知的顯示格式`);
-          const p = (e.params as any[]).find((x) => x.skillFull === ref);
-          if (!p) throw new Error(`${slug} 的名詞「${e.name}」找不到參數 ${full}`);
-          const v = p.skillParam.paramValue * p.skillParam.paramMultiplier;
-          if (display === "I") return `${Math.round(v)}`;
-          return /P/.test(ref.split("|")[1] ?? "")
-            ? `${+(v * 100).toFixed(2)}%`
-            : `${+v.toFixed(2)}`;
-        }),
-      )!,
-    ]);
+    const effects = yattaRelatedEffects(slug, y);
 
     const i18n = {
       locale: LOCALE,
@@ -1269,16 +889,6 @@ function buildArtifactFactory() {
 
 // ---------- 素材 ----------
 
-/** 遊戲介面才用得到的來源項目：跳轉按鈕、合成數量的格式字串、空字串 */
-const GAME_ONLY_SOURCES = new Set(["前往採集", "可合成數量：{0}", "佔位-可合成數量:{0}", ""]);
-
-/** 拿掉遊戲介面專用的項目；原本有內容、拿掉後全空的視為沒有資料（NULL），不當成「沒有一般取得方式」 */
-function cleanSources(sources: string[] | null) {
-  if (!sources?.length) return sources;
-  const kept = sources.filter((s) => !GAME_ONLY_SOURCES.has(s) && !s.startsWith("佔位"));
-  return kept.length ? kept : null;
-}
-
 /** 素材（只補資料庫缺少的）；格式與既有資料一致：zh-TW 有完整內容，en 只有名稱 */
 function buildMaterial() {
   // 與 gdbIndex 相同，透過寬鬆的函式型別呼叫，避開 genshin-db 對 "names" 查詢的回傳型別
@@ -1320,42 +930,25 @@ function buildMaterial() {
   };
 }
 
-/** Yatta 素材的 type → genshin-db 的 category；其他類型遇到時再確認對應 */
-const yattaMaterialCategory = (type: string) =>
-  type.endsWith("區域特產")
-    ? "EXCHANGE"
-    : type === "角色培養素材" || type === "角色與武器培養素材"
-      ? "AVATAR_MATERIAL"
-      : undefined;
-
 /**
  * genshin-db 還沒收錄的素材（剛實裝的區域特產、週本素材）改由 Yatta 產生，格式與 genshin-db 的相同：
  * 已用金蕨、游離者的裂甲驗證說明一致；sources 拿掉 genshin-db 沒有的「塵歌壺種植」
  */
 async function yattaMaterial(id: number) {
-  const y = await yatta(`material/${id}`);
+  const m = yattaMaterialOf(id, await yatta(`material/${id}`));
   const en = await yatta(`material/${id}`, "en");
-  const category = yattaMaterialCategory(y.type);
-  if (!category)
-    throw new Error(`genshin-db 沒有素材 ${id}，Yatta 的類型「${y.type}」沒有對應的 category`);
-  const sources = cleanSources(
-    ((y.source ?? []) as { name: string }[]).map((s) => s.name).filter((s) => s !== "塵歌壺種植"),
-  );
+  if (!m.category)
+    throw new Error(`genshin-db 沒有素材 ${id}，Yatta 的類型「${m.typeText}」沒有對應的 category`);
   return {
-    row: {
-      id,
-      category,
-      rarity: (y.rank as number | undefined) ?? 1,
-      icon: required(y.icon, `素材 ${id} 的 icon`),
-    },
+    row: { id, category: m.category, rarity: m.rarity, icon: m.icon },
     i18n: [
       {
         materialId: id,
         locale: LOCALE,
-        name: required(y.name, `素材 ${id} 的 name`),
-        typeText: emptyToNull(y.type),
-        description: yattaText(y.description),
-        sources: sources?.length ? sources : null,
+        name: m.name,
+        typeText: m.typeText,
+        description: m.description,
+        sources: m.sources,
       },
       { materialId: id, locale: "en" as const, name: required(en?.name, `素材 ${id} 的英文名稱`) },
     ],
@@ -1670,144 +1263,6 @@ async function runSync<P>(
     console.log("\n--dry-run：已 ROLLBACK，資料庫沒有任何變動");
   }
 }
-
-/** 語音的識別鍵：標題＋第幾次出現（迪盧克等角色有同標題的語音） */
-const voicelineKeys = (list: Voiceline[]) => {
-  const seen = new Map<string, number>();
-  return list.map((v) => {
-    const n = (seen.get(v.title) ?? 0) + 1;
-    seen.set(v.title, n);
-    return `${v.title}#${n}`;
-  });
-};
-
-/**
- * 產生的語音各自對應到資料庫的哪一條：先以標題對應，剩下的再以內容對應（Yatta 會改標題，例如
- * 關於「木偶」… → 關於「木偶」·研究）；對應不到的是新語音
- */
-function matchVoicelines(current: Voiceline[], generated: Voiceline[]) {
-  const byKey = new Map(voicelineKeys(current).map((k, i) => [k, i]));
-  const used = new Set<number>();
-  const match: (number | undefined)[] = voicelineKeys(generated).map((k) => {
-    const j = byKey.get(k);
-    if (j !== undefined) used.add(j);
-    return j;
-  });
-  generated.forEach((g, i) => {
-    if (match[i] !== undefined) return;
-    const j = current.findIndex((c, ci) => !used.has(ci) && c.text === g.text);
-    if (j >= 0) {
-      match[i] = j;
-      used.add(j);
-    }
-  });
-  return match;
-}
-
-/**
- * 把產生的語音排成資料庫的順序（以 matchVoicelines 對應），讓兩邊可以逐條比對、補空欄位：
- * 對不到的（資料庫才有的）放資料庫原本的內容；added 是資料庫還沒有的新語音條數
- */
-function alignVoicelines(current: Voiceline[], generated: Voiceline[]) {
-  const aligned = [...current];
-  let added = 0;
-  matchVoicelines(current, generated).forEach((j, i) => {
-    if (j === undefined) added++;
-    else aligned[j] = generated[i]!;
-  });
-  return { aligned, added };
-}
-
-/**
- * 依產生的順序合併：有挑選的新項目插入、有對應的項目依 replace 決定是否換成產生的內容，
- * 資料庫才有的項目在遇到下一個有對應的項目前輸出（留在原本的相對位置）
- */
-function mergeInOrder<T>(
-  current: T[],
-  generated: T[],
-  match: (number | undefined)[],
-  picked: Set<string>,
-  replace: (current: T, generated: T) => T,
-) {
-  const out: T[] = [];
-  let next = 0;
-  generated.forEach((g, i) => {
-    const j = match[i];
-    const take = picked.has(String(i + 1));
-    if (j === undefined) {
-      if (take) out.push(g);
-      return;
-    }
-    while (next < j) out.push(current[next++]!);
-    if (next === j) {
-      out.push(take ? replace(current[j]!, g) : current[j]!);
-      next++;
-    }
-  });
-  while (next < current.length) out.push(current[next++]!);
-  return out;
-}
-
-type LoreDiff<T> = {
-  current: T[];
-  generated: T[];
-  match: (number | undefined)[];
-  items: { id: string; label: string }[];
-};
-
-/**
- * 語音：Yatta 有、資料庫沒有的語音依 Yatta 的順序插入，標題改變的語音更新標題；
- * 既有語音的內容（含手動修改）不覆寫，資料庫才有的語音留在原本的相對位置
- */
-function diffVoicelines(current: Voiceline[], generated: Voiceline[]): LoreDiff<Voiceline> {
-  const match = matchVoicelines(current, generated);
-  const items = generated.flatMap((g, i) => {
-    const j = match[i];
-    if (j === undefined) return [{ id: String(i + 1), label: `新增［${g.type}］${g.title}` }];
-    if (current[j]!.title !== g.title)
-      return [{ id: String(i + 1), label: `標題變更 ${current[j]!.title} → ${g.title}` }];
-    return [];
-  });
-  return { current, generated, match, items };
-}
-const mergeVoicelines = (d: LoreDiff<Voiceline>, picked: Set<string>) =>
-  mergeInOrder(d.current, d.generated, d.match, picked, (c, g) => ({ ...c, title: g.title }));
-
-/**
- * 故事：Yatta 有、資料庫沒有的故事依 Yatta 的順序插入；內容或標題不同的故事也列出，
- * 挑選時整篇換成 Yatta 的內容（會蓋掉手動修改），沒挑選的維持原樣
- */
-function diffStories(current: Story[], generated: Story[]): LoreDiff<Story> {
-  // 先以標題對應；對應不到時，同一位置的故事也沒有對應到別篇，就視為同一篇（標題被改過）
-  const used = new Set<number>();
-  const match: (number | undefined)[] = generated.map((g) => {
-    const j = current.findIndex((c, ci) => !used.has(ci) && c.title === g.title);
-    if (j < 0) return undefined;
-    used.add(j);
-    return j;
-  });
-  generated.forEach((_, i) => {
-    if (match[i] === undefined && i < current.length && !used.has(i)) {
-      match[i] = i;
-      used.add(i);
-    }
-  });
-  const items = generated.flatMap((g, i) => {
-    const j = match[i];
-    if (j === undefined) return [{ id: String(i + 1), label: `新增 ${g.title}` }];
-    const row = current[j]!;
-    if (row.title !== g.title)
-      return [
-        { id: String(i + 1), label: `標題變更 ${row.title} → ${g.title}（挑選後會整篇覆蓋）` },
-      ];
-    if (canonicalJson(row) !== canonicalJson(g))
-      return [{ id: String(i + 1), label: `內容不同 ${g.title}（挑選後會整篇覆蓋）` }];
-    return [];
-  });
-  return { current, generated, match, items };
-}
-const mergeStories = (d: LoreDiff<Story>, picked: Set<string>) =>
-  mergeInOrder(d.current, d.generated, d.match, picked, (_, g) => g);
 
 /** 資料庫中角色的故事與語音，以及重新產生的版本 */
 async function loreDiffOf(ch: Record<string, unknown>, build: Builders) {
