@@ -1,4 +1,16 @@
-import { and, asc, count, eq, ilike, inArray, notExists, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  notExists,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import * as t from "../../db/schema";
 import { ABILITY_KINDS, characterDraft, type CharacterDraft } from "#shared/admin/schemas";
 import type { AdminEntity, Tx } from "../entity";
@@ -244,7 +256,11 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
         .from(t.characters)
         .leftJoin(t.characterI18n, zhTW)
         .where(where)
-        .orderBy(asc(t.characters.gameId), asc(t.characters.slug))
+        .orderBy(
+          sql`${t.characters.releasedAt} desc nulls first`,
+          desc(t.characters.gameId),
+          asc(t.characters.slug),
+        )
         .limit(pageSize)
         .offset((page - 1) * pageSize),
       db.select({ n: count() }).from(t.characters).leftJoin(t.characterI18n, zhTW).where(where),

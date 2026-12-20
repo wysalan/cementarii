@@ -3,8 +3,8 @@ import type { z } from "zod";
 import { diffValues } from "#shared/admin/diff";
 
 /**
- * 後台編輯頁的外框：載入整份資料、儲存列、刪除、離開提醒、歷史紀錄
- * 欄位由預設 slot 提供，綁定 slot 傳出的 `state`
+ * 後台編輯頁的外框：載入整份資料、儲存列、刪除、發布、離開提醒、歷史紀錄
+ * 欄位由預設 slot 提供，綁定 slot 傳出的 `state`；有 sections 時分成多個分頁，slot 依 `section` 顯示對應的欄位
  */
 const props = defineProps<{
   /** API 的資料類別，例如 materials */
@@ -16,9 +16,15 @@ const props = defineProps<{
   /** 新增時的初始值 */
   empty: () => T;
   idOf: (data: T) => string | number;
+  /** 編輯內容的分頁；沒有時只有一頁 */
+  sections?: { label: string; value: string }[];
+  /** 欄位路徑屬於哪個分頁，用來在分頁上標出錯誤數 */
+  sectionOf?: (path: string) => string;
+  /** 有發布狀態（state.status） */
+  publishable?: boolean;
 }>();
 
-defineSlots<{ default(props: { state: T; isNew: boolean }): unknown }>();
+defineSlots<{ default(props: { state: T; isNew: boolean; section: string }): unknown }>();
 
 const adminFetch = useAdminApi();
 const toast = useToast();
@@ -83,10 +89,9 @@ async function save() {
   } catch (e) {
     const err = apiError(e);
     if (err.status === 400 && Array.isArray(err.data)) {
-      form.value?.setErrors(
-        (err.data as FieldIssue[]).map((i) => ({ name: i.path, message: i.message })),
-      );
-      toast.add({ color: "error", title: "有欄位不正確" });
+      const errors = (err.data as FieldIssue[]).map((i) => ({ name: i.path, message: i.message }));
+      form.value?.setErrors(errors);
+      onFormError({ errors });
     } else if (err.status !== 409 && err.status !== undefined && err.status !== 403)
       toast.add({ color: "error", title: "儲存失敗", description: err.message });
   } finally {
@@ -116,12 +121,55 @@ async function remove() {
   }
 }
 
+// 發布與改回草稿：要先儲存修改
+const status = computed(() => (state.value as { status?: string } | undefined)?.status);
+const publishing = ref(false);
+async function togglePublish() {
+  publishing.value = true;
+  try {
+    const action = status.value === "published" ? "unpublish" : "publish";
+    const res = await adminFetch<{ data: T; hash: string }>(`${path.value}/${action}`, {
+      method: "POST",
+      body: { hash: hash.value },
+    });
+    apply(res.data, res.hash);
+    toast.add({ color: "success", title: action === "publish" ? "已發布" : "已改回草稿" });
+  } catch (e) {
+    const err = apiError(e);
+    if (err.status !== 409 && err.status !== undefined && err.status !== 403)
+      toast.add({ color: "error", title: "操作失敗", description: err.message });
+  } finally {
+    publishing.value = false;
+  }
+}
+
+// 分頁與各分頁的錯誤數
+const sectionItems = computed(() => props.sections ?? [{ label: "編輯", value: "edit" }]);
+const showTabs = computed(() => !!props.sections || !isNew.value);
+const errorPaths = ref<string[]>([]);
+const errorCount = (section: string) =>
+  props.sectionOf ? errorPaths.value.filter((p) => props.sectionOf!(p) === section).length : 0;
+function onFormError(event: { errors: { name?: string }[] }) {
+  errorPaths.value = event.errors.map((e) => e.name ?? "");
+  const first = errorPaths.value[0];
+  if (first !== undefined && props.sectionOf) tab.value = props.sectionOf(first);
+  toast.add({ color: "error", title: "有欄位不正確" });
+}
+watch(
+  state,
+  () => {
+    if (errorPaths.value.length)
+      errorPaths.value = (form.value?.getErrors() ?? []).map((e) => e.name ?? "");
+  },
+  { deep: true },
+);
+
 // 從歷史紀錄還原：只載入表單，確認後再儲存
-const tab = ref("edit");
+const tab = ref(sectionItems.value[0]!.value);
 function restore(snapshot: unknown, logId: number) {
   state.value = clone(snapshot as T);
   restoredFrom.value = logId;
-  tab.value = "edit";
+  tab.value = sectionItems.value[0]!.value;
   toast.add({ title: `已載入 #${logId} 的內容`, description: "確認後按「儲存」才會寫入。" });
 }
 
@@ -135,10 +183,13 @@ const onBeforeUnload = (e: BeforeUnloadEvent) => {
 onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
 onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
 
-const tabs = [
-  { label: "編輯", value: "edit", slot: "edit" as const },
-  { label: "歷史紀錄", value: "history", slot: "history" as const },
-];
+const tabs = computed(() => [
+  ...sectionItems.value.map((s) => {
+    const n = errorCount(s.value);
+    return { ...s, badge: n ? { label: String(n), color: "error" as const } : undefined };
+  }),
+  ...(isNew.value ? [] : [{ label: "歷史紀錄", value: "history" }]),
+]);
 </script>
 
 <template>
@@ -158,6 +209,23 @@ const tabs = [
             </div>
           </template>
         </UPopover>
+        <template v-if="publishable && !isNew && status">
+          <UBadge
+            :label="status === 'published' ? '已發布' : '草稿'"
+            :color="status === 'published' ? 'success' : 'neutral'"
+            variant="subtle"
+          />
+          <UTooltip :text="dirty ? '先儲存修改' : ''" :disabled="!dirty">
+            <UButton
+              :label="status === 'published' ? '改回草稿' : '發布'"
+              :icon="status === 'published' ? 'i-lucide-eye-off' : 'i-lucide-send'"
+              :disabled="dirty"
+              :loading="publishing"
+              :ui="{ label: 'hidden sm:inline' }"
+              @click="togglePublish"
+            />
+          </UTooltip>
+        </template>
         <UBadge
           v-if="restoredFrom"
           :label="`還原自 #${restoredFrom}`"
@@ -188,37 +256,31 @@ const tabs = [
 
     <UAlert v-if="loadError" color="error" :title="loadError" />
     <div v-else-if="state" class="pb-20 md:pb-0">
-      <UTabs v-if="!isNew" v-model="tab" :items="tabs" :unmount-on-hide="false" class="w-full">
-        <template #edit>
-          <UForm
-            ref="form"
-            :schema="schema"
-            :state="state"
-            class="flex flex-col gap-4 pt-2"
-            @submit="save"
-          >
-            <slot :state="state" :is-new="isNew" />
-          </UForm>
-        </template>
-        <template #history>
-          <AdminHistory
-            :key="hash"
-            :entity="entity"
-            :id="id!"
-            :current="state"
-            @restore="restore"
-          />
-        </template>
-      </UTabs>
-      <UForm
-        v-else
-        ref="form"
-        :schema="schema"
-        :state="state"
-        class="flex flex-col gap-4"
-        @submit="save"
-      >
-        <slot :state="state" :is-new="isNew" />
+      <UForm ref="form" :schema="schema" :state="state" @submit="save" @error="onFormError">
+        <UTabs
+          v-if="showTabs"
+          v-model="tab"
+          :items="tabs"
+          class="w-full"
+          :ui="{ list: 'overflow-x-auto', trigger: 'shrink-0' }"
+        >
+          <template #content="{ item }">
+            <AdminHistory
+              v-if="item.value === 'history'"
+              :key="hash"
+              :entity="entity"
+              :id="id!"
+              :current="state"
+              @restore="restore"
+            />
+            <div v-else class="flex flex-col gap-4 pt-2">
+              <slot :state="state" :is-new="isNew" :section="String(item.value)" />
+            </div>
+          </template>
+        </UTabs>
+        <div v-else class="flex flex-col gap-4">
+          <slot :state="state" :is-new="isNew" :section="sectionItems[0]!.value" />
+        </div>
       </UForm>
     </div>
 
