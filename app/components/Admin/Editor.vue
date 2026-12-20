@@ -19,7 +19,7 @@ const props = defineProps<{
   /** 編輯內容的分頁；沒有時只有一頁 */
   sections?: { label: string; value: string }[];
   /** 欄位路徑屬於哪個分頁，用來在分頁上標出錯誤數 */
-  sectionOf?: (path: string) => string;
+  sectionOf?: (path: string, state: T) => string;
   /** 有發布狀態（state.status） */
   publishable?: boolean;
 }>();
@@ -148,11 +148,14 @@ const sectionItems = computed(() => props.sections ?? [{ label: "編輯", value:
 const showTabs = computed(() => !!props.sections || !isNew.value);
 const errorPaths = ref<string[]>([]);
 const errorCount = (section: string) =>
-  props.sectionOf ? errorPaths.value.filter((p) => props.sectionOf!(p) === section).length : 0;
+  props.sectionOf && state.value
+    ? errorPaths.value.filter((p) => props.sectionOf!(p, state.value!) === section).length
+    : 0;
 function onFormError(event: { errors: { name?: string }[] }) {
   errorPaths.value = event.errors.map((e) => e.name ?? "");
   const first = errorPaths.value[0];
-  if (first !== undefined && props.sectionOf) tab.value = props.sectionOf(first);
+  if (first !== undefined && props.sectionOf && state.value)
+    tab.value = props.sectionOf(first, state.value);
   toast.add({ color: "error", title: "有欄位不正確" });
 }
 watch(

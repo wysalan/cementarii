@@ -61,8 +61,28 @@ const empty = (): CharacterDraft => ({
 const sections = [
   { label: "基本資料", value: "basic" },
   { label: "數值", value: "stats" },
+  { label: "技能", value: "combat" },
+  { label: "固有天賦", value: "passive" },
+  { label: "命之座", value: "constellation" },
+  { label: "素材消耗", value: "costs" },
+  { label: "故事", value: "stories" },
+  { label: "語音", value: "voicelines" },
+  { label: "衣裝", value: "outfits" },
+  { label: "名詞說明", value: "glossary" },
 ];
-const sectionOf = (path: string) => (path.startsWith("stats") ? "stats" : "basic");
+
+/** 欄位路徑屬於哪個分頁（技能依種類分到三個分頁） */
+function sectionOf(path: string, state: CharacterDraft) {
+  const [head, second] = path.split(".");
+  if (head === "abilities") {
+    const kind = state.abilities[Number(second)]?.kind;
+    return kind === "passive" || kind === "constellation" ? kind : "combat";
+  }
+  if (head === "lore") return path.includes("voicelines") ? "voicelines" : "stories";
+  if (path.startsWith("i18n.zh-TW.glossary")) return "glossary";
+  if (head === "stats" || head === "costs" || head === "outfits") return head;
+  return "basic";
+}
 </script>
 
 <template>
@@ -86,6 +106,32 @@ const sectionOf = (path: string) => (path.startsWith("stats") ? "stats" : "basic
         :versions="versions"
       />
       <AdminCharacterStats v-else-if="section === 'stats'" v-model="state.stats" />
+      <AdminCharacterAbilities
+        v-else-if="section === 'combat' || section === 'passive' || section === 'constellation'"
+        v-model="state.abilities"
+        :group="section"
+        :glossary="state.i18n['zh-TW'].glossary"
+      />
+      <AdminCharacterCosts v-else-if="section === 'costs'" v-model="state.costs" />
+      <AdminCharacterStories
+        v-else-if="section === 'stories'"
+        v-model="state.lore['zh-TW'].stories"
+      />
+      <AdminCharacterVoicelines
+        v-else-if="section === 'voicelines'"
+        v-model="state.lore['zh-TW'].voicelines"
+      />
+      <AdminCharacterOutfits
+        v-else-if="section === 'outfits'"
+        v-model="state.outfits"
+        :versions="versions"
+        :game-id="state.gameId"
+        :images="state.images"
+      />
+      <AdminCharacterGlossary
+        v-else-if="section === 'glossary'"
+        v-model="state.i18n['zh-TW'].glossary"
+      />
     </template>
   </AdminEditor>
 </template>
