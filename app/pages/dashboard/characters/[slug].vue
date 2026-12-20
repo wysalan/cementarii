@@ -129,6 +129,15 @@ const onSaved = (related: { entity: string; data: unknown }[]) =>
         @apply="(next) => Object.assign(state, next)"
       />
       <AdminAssetsMissing :assets="assetsOf(state)" />
+      <UButton
+        v-if="!isNew"
+        icon="i-lucide-eye"
+        label="預覽"
+        aria-label="預覽（已儲存的內容）"
+        :to="`/dashboard/preview/character/${state.slug}`"
+        target="_blank"
+        :ui="{ label: 'hidden sm:inline' }"
+      />
     </template>
     <template #default="{ state, isNew, section }">
       <AdminCharacterBasic
