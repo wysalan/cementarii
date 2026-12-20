@@ -14,6 +14,11 @@
   "observability": {
     "enabled": true,
   },
+  "vars": {
+    // 後台 Cloudflare Access 應用程式資訊
+    "ACCESS_TEAM_DOMAIN": "https://divine-mode-d0e9.cloudflareaccess.com",
+    "ACCESS_AUD": "dcd9408d0c73cd0b2d21f690c644a1f48acb6ddb7906f60082f4fe8a1c2745b8",
+  },
   "kv_namespaces": [
     {
       "binding": "CACHE",
@@ -24,6 +29,17 @@
     {
       "binding": "HYPERDRIVE",
       "id": "c64e9be266b9467ba728116f2dc95fa5",
+    },
+    {
+      // 後台需要無快取，才不會在讀取時拿到舊資料
+      "binding": "HYPERDRIVE_NOCACHE",
+      "id": "a620fc366bf840b8b19b2ea3a88fc7e1",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "ASSET_BUCKET",
+      "bucket_name": "cementarii-assets-prod",
     },
   ],
 }
