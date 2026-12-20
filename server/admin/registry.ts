@@ -1,9 +1,10 @@
 import type { H3Event } from "h3";
 import type { AnyAdminEntity } from "./entity";
+import { characters } from "./entities/characters";
 import { materials } from "./entities/materials";
 import { versions } from "./entities/versions";
 
-const entities: Record<string, AnyAdminEntity> = { materials, versions };
+const entities: Record<string, AnyAdminEntity> = { characters, materials, versions };
 
 /** 依路由參數取得 entity 與主鍵；不存在就回 404 */
 export function resolveEntity(event: H3Event) {

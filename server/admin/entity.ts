@@ -28,6 +28,8 @@ export interface AdminEntity<TId extends string | number, TDraft, TListItem> {
   /** 還被引用、不能刪除的原因；沒有就回傳空陣列 */
   references(tx: Tx, id: TId): Promise<Reference[]>;
   remove(tx: Tx, id: TId): Promise<void>;
+  /** 有發布狀態的資料（角色、武器、聖遺物）才有 */
+  setStatus?(tx: Tx, id: TId, status: "draft" | "published"): Promise<void>;
   /** 這筆資料變動後要清除的前台 API 快取路徑 */
   cachePaths(db: Tx, id: TId): Promise<string[]>;
 }

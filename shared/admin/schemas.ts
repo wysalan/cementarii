@@ -1,5 +1,14 @@
 // 後台表單的資料結構：前端的 UForm 與後端 API 共用同一份驗證
 import { z } from "zod";
+import {
+  AbilityParametersSchema,
+  CharacterStatsSchema,
+  GlossarySchema,
+  ImagesSchema,
+  StorySchema,
+  VoiceActorsSchema,
+  VoicelineSchema,
+} from "../sources/schemas";
 
 // 驗證錯誤會直接顯示在表單上，改用繁體中文的訊息
 z.config(z.locales.zhTW());
@@ -46,10 +55,125 @@ export const materialDraft = z.object({
 });
 export type MaterialDraft = z.infer<typeof materialDraft>;
 
+const required = z.string().trim().min(1, "必填");
+const version = z.string().regex(/^\d+\.\d+$/, "格式為「大版本.小版本」");
+
+/** 陣列中以 key 判斷重複的項目，錯誤標在重複的那一項 */
+const uniqueBy =
+  <T>(key: (item: T) => string, message: string) =>
+  (items: T[], ctx: z.RefinementCtx) => {
+    const seen = new Set<string>();
+    items.forEach((item, i) => {
+      const k = key(item);
+      if (seen.has(k)) ctx.addIssue({ code: "custom", message, path: [i] });
+      seen.add(k);
+    });
+  };
+
+export const ELEMENTS = ["pyro", "hydro", "anemo", "electro", "dendro", "cryo", "geo"] as const;
+export const WEAPON_TYPES = ["sword", "claymore", "polearm", "bow", "catalyst"] as const;
+export const BODY_TYPES = ["boy", "girl", "lady", "male", "loli"] as const;
+export const ABILITY_KINDS = [
+  "normal_attack",
+  "elemental_skill",
+  "elemental_burst",
+  "alternate_sprint",
+  "passive",
+  "constellation",
+] as const;
+export const CONTENT_STATUSES = ["draft", "published"] as const;
+
+const abilityDraft = z.object({
+  kind: z.enum(ABILITY_KINDS),
+  sortOrder: z.number().int().min(0),
+  isEnhanced: z.boolean(),
+  icon: z.string().trim().min(1).nullable(),
+  parameters: AbilityParametersSchema.nullable(),
+  i18n: z.object({
+    "zh-TW": z.object({
+      name: required,
+      description: required,
+      labels: z.array(required).nullable(),
+      labelsByLevel: z.array(z.array(required)).nullable(),
+    }),
+  }),
+});
+
+const costDraft = z.object({
+  kind: z.enum(["ascension", "talent"]),
+  stage: z.number().int().min(1).max(9),
+  materialId: z.number().int().positive(),
+  count: z.number().int().positive(),
+});
+
+const outfitDraft = z.object({
+  outfitId: z.number().int().positive(),
+  variant: z.string().trim().min(1), // 一般為 default；旅行者為 aether、lumine
+  isDefault: z.boolean(),
+  images: ImagesSchema,
+  releasedIn: version.nullable(),
+  i18n: z.object({ "zh-TW": z.object({ name: required, description: z.string().nullable() }) }),
+});
+
+/**
+ * 角色（主鍵是 slug，建立後不能修改）：主表加上多語系、故事語音、技能、素材消耗、衣裝；
+ * status 只能用發布與取消發布切換，儲存時忽略
+ */
+export const characterDraft = z.object({
+  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "只能用小寫英文、數字與 -"),
+  gameId: z.number().int().positive(),
+  status: z.enum(CONTENT_STATUSES),
+  element: z.enum(ELEMENTS).nullable(),
+  weaponType: z.enum(WEAPON_TYPES),
+  bodyType: z.enum(BODY_TYPES),
+  rarity: z.union([z.literal(4), z.literal(5)]),
+  association: required,
+  birthMonth: z.number().int().min(1).max(12).nullable(),
+  birthDay: z.number().int().min(1).max(31).nullable(),
+  stats: CharacterStatsSchema,
+  images: ImagesSchema,
+  releasedIn: version,
+  releasedAt: z.iso.datetime({ offset: true }).nullable(),
+  enhancedIn: version.nullable(),
+  sourceRefs: sourceRefsSchema,
+  i18n: z.object({
+    "zh-TW": z.object({
+      name: required,
+      title: z.string().nullable(),
+      description: required,
+      affiliation: z.string().nullable(),
+      region: z.string().nullable(),
+      constellationName: z.string().nullable(),
+      voiceActors: VoiceActorsSchema.nullable(),
+      glossary: GlossarySchema.partial().nullable(),
+    }),
+  }),
+  lore: z.object({
+    "zh-TW": z.object({ stories: z.array(StorySchema), voicelines: z.array(VoicelineSchema) }),
+  }),
+  abilities: z
+    .array(abilityDraft)
+    .superRefine(
+      uniqueBy(
+        (a) => `${a.kind}:${a.sortOrder}:${a.isEnhanced}`,
+        "技能的種類、順序、是否強化重複了",
+      ),
+    ),
+  costs: z
+    .array(costDraft)
+    .superRefine(uniqueBy((c) => `${c.kind}:${c.stage}:${c.materialId}`, "同一階重複列了這個素材")),
+  outfits: z
+    .array(outfitDraft)
+    .superRefine(uniqueBy((o) => String(o.outfitId), "衣裝 ID 重複了"))
+    .refine((o) => !o.length || o.filter((x) => x.isDefault).length === 1, "預設衣裝要剛好一套"),
+});
+export type CharacterDraft = z.infer<typeof characterDraft>;
+
 /** 列表查詢 */
 export const listQuery = z.object({
   q: z.string().trim().optional(),
   category: z.string().optional(),
+  status: z.enum(CONTENT_STATUSES).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });

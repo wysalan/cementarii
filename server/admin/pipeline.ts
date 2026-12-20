@@ -3,7 +3,7 @@ import { adminAuditLog } from "../db/schema";
 import { snapshotHash } from "#shared/admin/diff";
 import type { AnyAdminEntity, Tx } from "./entity";
 
-type Action = "create" | "update" | "restore" | "delete";
+type Action = "create" | "update" | "restore" | "delete" | "publish" | "unpublish";
 
 const actorOf = (event: H3Event) => event.context.admin?.email ?? "unknown";
 
@@ -56,6 +56,8 @@ export async function saveEntity(
 ) {
   const draft = parseDraft(entity, body.data);
   const db = useAdminDb(event);
+  // 更新前的關聯也要清（例如拿掉的素材，詳細頁的「使用者」清單）
+  const pathsBefore = id === undefined ? [] : await entity.cachePaths(db, id);
 
   const savedId = await db.transaction(async (tx) => {
     if (id === undefined) {
@@ -75,8 +77,29 @@ export async function saveEntity(
     return id;
   });
 
-  await purgeApiCache(await entity.cachePaths(db, savedId));
+  const paths = await entity.cachePaths(db, savedId);
+  await purgeApiCache([...new Set([...pathsBefore, ...paths])]);
   return loadEntity(event, entity, savedId);
+}
+
+/** 發布或改回草稿 */
+export async function setEntityStatus(
+  event: H3Event,
+  entity: AnyAdminEntity,
+  id: unknown,
+  status: "draft" | "published",
+  hash: string,
+) {
+  if (!entity.setStatus) throw createError({ statusCode: 404, message: "這種資料沒有發布狀態" });
+  const db = useAdminDb(event);
+  await db.transaction(async (tx) => {
+    const before = await lockAndCheck(tx, entity, id, hash);
+    await entity.setStatus!(tx, id, status);
+    const action = status === "published" ? "publish" : "unpublish";
+    await writeAudit(tx, event, entity, id, action, before, await entity.load(tx, id));
+  });
+  await purgeApiCache(await entity.cachePaths(db, id));
+  return loadEntity(event, entity, id);
 }
 
 /** 刪除：確認沒有被引用後才刪除，並留下修改紀錄 */
