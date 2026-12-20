@@ -4,6 +4,8 @@ import type { NavigationMenuItem } from "@nuxt/ui";
 const links: NavigationMenuItem[] = [
   { label: "首頁", icon: "i-lucide-layout-dashboard", to: "/dashboard", exact: true },
   { label: "角色", icon: "i-lucide-users", to: "/dashboard/characters" },
+  { label: "武器", icon: "i-lucide-sword", to: "/dashboard/weapons" },
+  { label: "聖遺物", icon: "i-lucide-flower", to: "/dashboard/artifacts" },
   { label: "素材", icon: "i-lucide-gem", to: "/dashboard/materials" },
   { label: "遊戲版本", icon: "i-lucide-tag", to: "/dashboard/versions" },
 ];

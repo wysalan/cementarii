@@ -5,10 +5,13 @@ import {
   CharacterStatsSchema,
   GlossarySchema,
   ImagesSchema,
+  RefinementParamsSchema,
   StorySchema,
   VoiceActorsSchema,
   VoicelineSchema,
+  WeaponStatsSchema,
 } from "../sources/schemas";
+import { ARTIFACT_SLOTS } from "../sources/artifact";
 
 // 驗證錯誤會直接顯示在表單上，改用繁體中文的訊息
 z.config(z.locales.zhTW());
@@ -57,6 +60,7 @@ export type MaterialDraft = z.infer<typeof materialDraft>;
 
 const required = z.string().trim().min(1, "必填");
 const version = z.string().regex(/^\d+\.\d+$/, "格式為「大版本.小版本」");
+const slugRule = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "只能用小寫英文、數字與 -");
 
 /** 陣列中以 key 判斷重複的項目，錯誤標在重複的那一項 */
 const uniqueBy =
@@ -120,7 +124,7 @@ const outfitDraft = z.object({
  * status 只能用發布與取消發布切換，儲存時忽略
  */
 export const characterDraft = z.object({
-  slug: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "只能用小寫英文、數字與 -"),
+  slug: slugRule,
   gameId: z.number().int().positive(),
   status: z.enum(CONTENT_STATUSES),
   element: z.enum(ELEMENTS).nullable(),
@@ -168,6 +172,100 @@ export const characterDraft = z.object({
     .refine((o) => !o.length || o.filter((x) => x.isDefault).length === 1, "預設衣裝要剛好一套"),
 });
 export type CharacterDraft = z.infer<typeof characterDraft>;
+
+/** 說明中用到的 {0}、{1}… 都要有對應的精煉數值 */
+const placeholdersCovered = (
+  d: { refinementParams: string[][]; i18n: { "zh-TW": { effectDescription: string | null } } },
+  ctx: z.RefinementCtx,
+) => {
+  const used = [...(d.i18n["zh-TW"].effectDescription ?? "").matchAll(/\{(\d+)\}/g)].map((m) =>
+    Number(m[1]),
+  );
+  const max = used.length ? Math.max(...used) : -1;
+  if (max >= d.refinementParams.length)
+    ctx.addIssue({
+      code: "custom",
+      message: `說明用到 {${max}}，但只有 ${d.refinementParams.length} 組精煉數值`,
+      path: ["i18n", "zh-TW", "effectDescription"],
+    });
+};
+
+/** 武器（主鍵是 slug，建立後不能修改；id 是遊戲內部 ID） */
+export const weaponDraft = z
+  .object({
+    id: z.number().int().positive(),
+    slug: slugRule,
+    status: z.enum(CONTENT_STATUSES),
+    weaponType: z.enum(WEAPON_TYPES),
+    rarity: z.number().int().min(1).max(5),
+    substatType: z.string().trim().min(1).nullable(), // 1～2 星武器沒有副詞條
+    stats: WeaponStatsSchema,
+    refinementParams: RefinementParamsSchema,
+    images: ImagesSchema,
+    releasedIn: version,
+    sourceRefs: sourceRefsSchema,
+    i18n: z.object({
+      "zh-TW": z.object({
+        name: required,
+        description: required,
+        effectName: z.string().nullable(),
+        effectDescription: z.string().nullable(), // 精煉數值用 {0}、{1}… 表示
+        story: z.string().nullable(),
+      }),
+    }),
+    costs: z
+      .array(
+        z.object({
+          stage: z.number().int().min(1).max(6),
+          materialId: z.number().int().positive(),
+          count: z.number().int().positive(),
+        }),
+      )
+      .superRefine(uniqueBy((c) => `${c.stage}:${c.materialId}`, "同一階重複列了這個素材")),
+  })
+  .superRefine(placeholdersCovered);
+export type WeaponDraft = z.infer<typeof weaponDraft>;
+
+const artifactPieceDraft = z.object({
+  icon: required,
+  i18n: z.object({
+    "zh-TW": z.object({
+      name: required,
+      description: z.string().nullable(),
+      story: z.string().nullable(),
+    }),
+  }),
+});
+
+/** 聖遺物套裝（主鍵是 slug）；部件以部位為鍵，沒有的部位不填 */
+export const artifactDraft = z
+  .object({
+    id: z.number().int().positive(),
+    slug: slugRule,
+    status: z.enum(CONTENT_STATUSES),
+    minRarity: z.number().int().min(1).max(5),
+    maxRarity: z.number().int().min(1).max(5),
+    releasedIn: version,
+    sourceRefs: sourceRefsSchema,
+    i18n: z.object({
+      "zh-TW": z.object({
+        name: required,
+        bonus1pc: z.string().nullable(),
+        bonus2pc: z.string().nullable(),
+        bonus4pc: z.string().nullable(),
+      }),
+    }),
+    pieces: z.partialRecord(z.enum(ARTIFACT_SLOTS), artifactPieceDraft),
+  })
+  .refine((d) => d.maxRarity >= d.minRarity, {
+    message: "最高稀有度不能低於最低稀有度",
+    path: ["maxRarity"],
+  })
+  .refine((d) => Object.keys(d.pieces).length > 0, {
+    message: "至少要有一個部件",
+    path: ["pieces"],
+  });
+export type ArtifactDraft = z.infer<typeof artifactDraft>;
 
 /** 列表查詢 */
 export const listQuery = z.object({

@@ -168,7 +168,7 @@ const TRAVELER_RELEASED_IN: Partial<Record<Element, string>> = {
   cryo: "5.6",
 };
 
-const MORA_ID = 202;
+export const MORA_ID = 202;
 
 /** 旅行者的名稱（Yatta 兩人都是「旅行者」） */
 const TRAVELER_NAMES = { aether: "空", lumine: "熒" } as Record<string, string>;
@@ -226,7 +226,7 @@ function attributesOf(yt: any) {
   };
 }
 
-const costItemsOf = (p: { costItems?: Record<string, number>; coinCost?: number }) => [
+export const costItemsOf = (p: { costItems?: Record<string, number>; coinCost?: number }) => [
   ...Object.entries(p.costItems ?? {}).map(([id, count]) => ({ id: Number(id), count })),
   ...(p.coinCost ? [{ id: MORA_ID, count: p.coinCost }] : []),
 ];

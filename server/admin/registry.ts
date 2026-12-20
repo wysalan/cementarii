@@ -1,10 +1,18 @@
 import type { H3Event } from "h3";
 import type { AnyAdminEntity } from "./entity";
+import { artifacts } from "./entities/artifacts";
 import { characters } from "./entities/characters";
 import { materials } from "./entities/materials";
 import { versions } from "./entities/versions";
+import { weapons } from "./entities/weapons";
 
-const entities: Record<string, AnyAdminEntity> = { characters, materials, versions };
+const entities: Record<string, AnyAdminEntity> = {
+  characters,
+  weapons,
+  artifacts,
+  materials,
+  versions,
+};
 
 /** 依名稱取得 entity */
 export const entityByName = (name: string): AnyAdminEntity | undefined => entities[name];

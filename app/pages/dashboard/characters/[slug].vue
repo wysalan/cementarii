@@ -90,6 +90,11 @@ function sectionOf(path: string, state: CharacterDraft) {
   return "basic";
 }
 
+const COST_GROUPS = [
+  { kind: "ascension", label: "角色突破", stage: (s: number) => `第 ${s} 階`, max: 8 },
+  { kind: "talent", label: "天賦升級", stage: (s: number) => `升到 ${s + 1} 級`, max: 9 },
+];
+
 // 素材消耗用到、資料庫還沒有的素材，儲存時一併新增
 const newMaterials = useNewMaterials();
 /** 角色用到的圖片，加上要一併新增的素材圖示 */
@@ -153,7 +158,7 @@ const onSaved = (related: { entity: string; data: unknown }[]) =>
         :group="section"
         :glossary="state.i18n['zh-TW'].glossary"
       />
-      <AdminCharacterCosts v-else-if="section === 'costs'" v-model="state.costs" />
+      <AdminCosts v-else-if="section === 'costs'" v-model="state.costs" :groups="COST_GROUPS" />
       <AdminCharacterStories
         v-else-if="section === 'stories'"
         v-model="state.lore['zh-TW'].stories"

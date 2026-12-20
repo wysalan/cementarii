@@ -14,6 +14,7 @@ import {
 import * as t from "../../db/schema";
 import { abilityKey, abilityOrder, costOrder } from "#shared/admin/order";
 import { characterDraft, type CharacterDraft } from "#shared/admin/schemas";
+import { assertMaterialsExist, bannersOf } from "../costs";
 import type { AdminEntity, Tx } from "../entity";
 
 export type CharacterListItem = {
@@ -71,26 +72,6 @@ async function removeOrphanOutfits(tx: Tx) {
         ),
     ),
   );
-}
-
-async function assertMaterialsExist(tx: Tx, draft: CharacterDraft) {
-  const ids = [...new Set(draft.costs.map((c) => c.materialId))];
-  if (!ids.length) return;
-  const found = await tx
-    .select({ id: t.materials.id })
-    .from(t.materials)
-    .where(inArray(t.materials.id, ids));
-  const missing = ids.filter((id) => !found.some((m) => m.id === id));
-  if (missing.length)
-    throw createError({
-      statusCode: 400,
-      message: `資料庫沒有這些素材：${missing.join("、")}`,
-      data: draft.costs.flatMap((c, i) =>
-        missing.includes(c.materialId)
-          ? [{ path: `costs.${i}.materialId`, message: "沒有這個素材" }]
-          : [],
-      ),
-    });
 }
 
 const mainColumns = (d: CharacterDraft) => ({
@@ -367,7 +348,7 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
   },
 
   async insert(tx, draft) {
-    await assertMaterialsExist(tx, draft);
+    await assertMaterialsExist(tx, draft.costs);
     const [row] = await tx
       .insert(t.characters)
       .values({ slug: draft.slug, status: "draft", ...mainColumns(draft) })
@@ -376,7 +357,7 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
   },
 
   async update(tx, slug, draft) {
-    await assertMaterialsExist(tx, draft);
+    await assertMaterialsExist(tx, draft.costs);
     const [row] = await tx
       .update(t.characters)
       .set(mainColumns(draft))
@@ -394,12 +375,7 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
     if (!row) return [];
     const refs = [];
     if (row.status === "published") refs.push({ label: "已發布，要先改回草稿才能刪除" });
-    const banners = await tx.execute(sql`
-      select pool, starts_at from wish_banners
-      where ${row.gameId} = any(five_star_ids) or ${row.gameId} = any(four_star_ids)
-      order by starts_at`);
-    for (const b of banners.rows as { pool: string; starts_at: string }[])
-      refs.push({ label: `祈願卡池 ${b.pool}（${String(b.starts_at).slice(0, 10)}）` });
+    refs.push(...(await bannersOf(tx, row.gameId)));
     return refs;
   },
 

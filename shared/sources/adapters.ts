@@ -2,6 +2,7 @@
 import { MATERIAL_CATEGORIES, type MaterialDraft } from "../admin/schemas";
 import { travelerOf, type VersionDate, yattaCharacterOf } from "./character";
 import { characterDraftOf, type FetchedCharacter } from "./characterFetch";
+import { yattaArtifactOf, yattaArtifactStories } from "./artifact";
 import {
   fetchHoyowiki,
   HOYOWIKI_MENU,
@@ -11,14 +12,16 @@ import {
   hoyowikiTalentQuotes,
 } from "./hoyowiki";
 import type { SourceId } from "./suggest";
+import { slugify } from "./text";
+import { yattaStory, yattaWeaponOf } from "./weapon";
 import { fetchYatta, yattaMaterialOf } from "./yatta";
 
 export type EntityKind = "characters" | "weapons" | "artifacts" | "materials";
 
 export type SourceCandidate = { ref: string; name: string; icon?: string; note?: string };
 
-/** 和表單相同結構的部分資料 */
-export type SourceDraft = Record<string, unknown>;
+/** 和表單相同結構的部分資料；$notes 是給後台看的說明（例如哪些欄位無法自動整理），不會填入表單 */
+export type SourceDraft = Record<string, unknown> & { $notes?: string[] };
 
 /** 擷取時的其他資訊 */
 export type FetchContext = {
@@ -87,7 +90,14 @@ const matches = (query: string, id: string | number, name: string) =>
 
 // ---------- Yatta ----------
 
-type YattaListItem = { id: number; name: string; icon: string; rank?: number };
+type YattaListItem = {
+  id: number;
+  name: string;
+  icon: string;
+  rank?: number;
+  type?: string; // 武器類型代碼
+  isWeaponSkin?: boolean;
+};
 
 const yattaLists = Object.fromEntries(
   (
@@ -105,6 +115,8 @@ const yattaLists = Object.fromEntries(
 
 const yattaSearch = (entity: EntityKind) => async (query: string) =>
   (await yattaLists[entity]())
+    // 武器外觀（例如「星鋒劍·源光」）不是獨立的武器
+    .filter((x) => !x.isWeaponSkin)
     .filter((x) => matches(query, x.id, x.name))
     .slice(0, SEARCH_LIMIT)
     .map((x) => ({
@@ -152,6 +164,37 @@ export const yattaAdapter: SourceAdapter = {
       });
       return { ...characterDraftOf(c), ...(ctx.slug ? {} : { slug }) };
     },
+    async weapons(ref, ctx) {
+      const id = Number(ref);
+      const [y, list] = await Promise.all([fetchYatta(`weapon/${id}`), yattaLists.weapons()]);
+      const storyId = (y.storyId as string[] | undefined)?.[0];
+      const story = storyId
+        ? yattaStory(await fetchYatta(`readable/Weapon${storyId}`).catch(() => null))
+        : null;
+      const { notes, ...w } = yattaWeaponOf({
+        y,
+        typeCode: list.find((x) => x.id === id)?.type ?? "",
+        story,
+      });
+      return {
+        ...w,
+        ...(ctx.slug ? {} : { slug: await englishSlug(`weapon/${id}`) }),
+        $notes: notes,
+      };
+    },
+    async artifacts(ref, ctx) {
+      const id = Number(ref);
+      const y = await fetchYatta(`reliquary/${id}`);
+      const a = yattaArtifactOf({
+        y,
+        stories: await yattaArtifactStories(y, (e) => fetchYatta(e)),
+      });
+      return {
+        ...a,
+        pieces: Object.fromEntries(a.pieces.map(({ slot, ...p }) => [slot, p])),
+        ...(ctx.slug ? {} : { slug: await englishSlug(`reliquary/${id}`) }),
+      };
+    },
     async materials(ref) {
       const id = Number(ref);
       const m = yattaMaterialOf(id, await fetchYatta(`material/${id}`));
@@ -176,6 +219,13 @@ export const yattaAdapter: SourceAdapter = {
     },
   },
 };
+
+/** 新增時由 Yatta 的英文名稱產生 slug（與既有的武器、聖遺物全部相符） */
+async function englishSlug(endpoint: string) {
+  const en = await fetchYatta(endpoint, "en").catch(() => undefined);
+  if (!en?.name) throw new Error("Yatta 還沒有英文資料，請先手動填 slug");
+  return slugify(en.name);
+}
 
 // ---------- HoYoWiki ----------
 

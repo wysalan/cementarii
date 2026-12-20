@@ -1,20 +1,24 @@
 <script setup lang="ts">
 import { storageConfig } from "@/site.config";
-import { type CharacterDraft, MATERIAL_CATEGORIES } from "#shared/admin/schemas";
+import { MATERIAL_CATEGORIES } from "#shared/admin/schemas";
 import { itemAsset } from "#shared/sources/assets";
 
-type Cost = CharacterDraft["costs"][number];
-const costs = defineModel<Cost[]>({ required: true });
-const infoOf = useMaterialInfo();
+/** 素材消耗（角色分成突破與天賦兩種 kind；武器沒有 kind） */
+type Cost = { kind?: string; stage: number; materialId: number; count: number };
+export type CostGroup = {
+  kind?: string;
+  label: string;
+  stage: (stage: number) => string;
+  max: number;
+};
 
-const KINDS = [
-  { kind: "ascension" as const, label: "角色突破", stage: (s: number) => `第 ${s} 階`, max: 8 },
-  { kind: "talent" as const, label: "天賦升級", stage: (s: number) => `升到 ${s + 1} 級`, max: 9 },
-];
+const costs = defineModel<Cost[]>({ required: true });
+const props = defineProps<{ groups: CostGroup[] }>();
+const infoOf = useMaterialInfo();
 
 /** 每個階段的素材（保留在整份陣列中的位置） */
 const groups = computed(() =>
-  KINDS.map((k) => ({
+  props.groups.map((k) => ({
     ...k,
     stages: Array.from({ length: k.max }, (_, i) => i + 1).map((stage) => ({
       stage,
@@ -25,8 +29,8 @@ const groups = computed(() =>
   })),
 );
 
-const add = (kind: Cost["kind"], stage: number) =>
-  costs.value.push({ kind, stage, materialId: 0, count: 1 });
+const add = (kind: string | undefined, stage: number) =>
+  costs.value.push({ ...(kind ? { kind } : {}), stage, materialId: 0, count: 1 });
 
 // 資料庫還沒有的素材：從 Yatta 擷取後，儲存角色時一併新增
 const newMaterials = useNewMaterials();

@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
       return [
         a.id,
         r.status === "fulfilled"
-          ? { ok: true, draft: r.value }
+          ? (({ $notes, ...draft }) => ({ ok: true, draft, notes: $notes ?? [] }))(r.value)
           : { ok: false, error: r.reason instanceof Error ? r.reason.message : String(r.reason) },
       ];
     }),
