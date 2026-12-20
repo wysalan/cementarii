@@ -99,6 +99,8 @@ export function yattaWeaponOf({ y, typeCode, story }: YattaWeaponInput) {
       .slice(1)
       .flatMap((p) =>
         costItemsOf(p).map((m) => ({ stage: p.promoteLevel, materialId: m.id, count: m.count })),
-      ),
+      )
+      // 和讀取資料庫時的順序一致，比對時才不會只因順序不同就列為差異
+      .sort((a, b) => a.stage - b.stage || a.materialId - b.materialId),
   };
 }
