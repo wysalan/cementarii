@@ -13,16 +13,6 @@ export async function fetchYatta(endpoint: string, lang = "cht"): Promise<any> {
 
 const LOCALE = "zh-TW" as const;
 
-export const ELEMENT_MAP = {
-  ELEMENT_PYRO: "pyro",
-  ELEMENT_HYDRO: "hydro",
-  ELEMENT_ANEMO: "anemo",
-  ELEMENT_ELECTRO: "electro",
-  ELEMENT_DENDRO: "dendro",
-  ELEMENT_CRYO: "cryo",
-  ELEMENT_GEO: "geo",
-} as const;
-
 export const WEAPON_TYPE_MAP = {
   WEAPON_SWORD_ONE_HAND: "sword",
   WEAPON_CLAYMORE: "claymore",
@@ -83,25 +73,6 @@ export function loreOf(slug: string, fetter: any, isTraveler: boolean) {
         ...(q.tips ? { tips: q.tips } : {}),
         ...(q.tasks?.length ? { tasks: q.tasks.map(tasksWithoutNull) } : {}),
       }),
-    ),
-  };
-}
-
-/**
- * 從 Yatta 天賦的 promote（各等級的說明與參數）產生 genshin-db 格式的 labels 與 parameters，
- * 只用於 genshin-db 沒有天賦的角色（奇偶）；已用 72 位角色的 216 個天賦驗證與 genshin-db 完全一致
- */
-export function yattaAttributes(yt: any) {
-  const levels = Object.values(yt.promote ?? {}) as { description: string[]; params: number[] }[];
-  if (levels.length !== 15) throw new Error(`「${yt.name}」的天賦等級有 ${levels.length} 級`);
-  // genshin-db 只保留任一等級不為 0 的參數
-  const used = levels[0]!.params.flatMap((_, i) =>
-    levels.some((l) => l.params[i] !== 0) ? [i] : [],
-  );
-  return {
-    labels: levels[0]!.description.filter(Boolean),
-    parameters: Object.fromEntries(
-      used.map((i) => [`param${i + 1}`, levels.map((l) => l.params[i]!)]),
     ),
   };
 }
