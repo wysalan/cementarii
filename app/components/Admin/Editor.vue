@@ -24,7 +24,11 @@ const props = defineProps<{
   publishable?: boolean;
 }>();
 
-defineSlots<{ default(props: { state: T; isNew: boolean; section: string }): unknown }>();
+defineSlots<{
+  default(props: { state: T; isNew: boolean; section: string }): unknown;
+  /** 標題列的其他按鈕（例如從來源擷取） */
+  actions(props: { state: T; isNew: boolean }): unknown;
+}>();
 
 const adminFetch = useAdminApi();
 const toast = useToast();
@@ -199,6 +203,7 @@ const tabs = computed(() => [
   <AdminPanel :title="title">
     <template #actions>
       <div class="flex items-center gap-2">
+        <slot v-if="state" name="actions" :state="state" :is-new="isNew" />
         <UPopover v-if="changes.length">
           <UButton
             variant="ghost"

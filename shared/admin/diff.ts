@@ -21,3 +21,15 @@ export async function snapshotHash(value: unknown): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+
+/** 顯示用的差異：和 diffValues 相同，但長度相同的陣列也逐項展開，只列出真的不同的位置 */
+export function diffDetailed(before: unknown, after: unknown, path = ""): DiffEntry[] {
+  const join = (k: string | number) => (path ? `${path}.${k}` : String(k));
+  if (isPlainObject(before) && isPlainObject(after)) {
+    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+    return keys.flatMap((k) => diffDetailed(before[k], after[k], join(k)));
+  }
+  if (Array.isArray(before) && Array.isArray(after) && before.length === after.length)
+    return before.flatMap((b, i) => diffDetailed(b, after[i], join(i)));
+  return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ path, before, after }];
+}

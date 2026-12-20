@@ -1,6 +1,15 @@
 // 各來源的 adapter：搜尋候選項目、擷取成和表單相同結構的部分資料（只用 fetch，Worker 與腳本都能用）
 import { MATERIAL_CATEGORIES, type MaterialDraft } from "../admin/schemas";
-import { fetchHoyowiki, HOYOWIKI_MENU, HOYOWIKI_PAGE_SIZE, hoyowikiListRequest } from "./hoyowiki";
+import { travelerOf, type VersionDate, yattaCharacterOf } from "./character";
+import { characterDraftOf, type FetchedCharacter } from "./characterFetch";
+import {
+  fetchHoyowiki,
+  HOYOWIKI_MENU,
+  HOYOWIKI_PAGE_SIZE,
+  hoyowikiEntryRequest,
+  hoyowikiListRequest,
+  hoyowikiTalentQuotes,
+} from "./hoyowiki";
 import type { SourceId } from "./suggest";
 import { fetchYatta, yattaMaterialOf } from "./yatta";
 
@@ -11,11 +20,41 @@ export type SourceCandidate = { ref: string; name: string; icon?: string; note?:
 /** 和表單相同結構的部分資料 */
 export type SourceDraft = Record<string, unknown>;
 
+/** 擷取時的其他資訊 */
+export type FetchContext = {
+  /** 角色的 slug（旅行者依 slug 決定元素與性別） */
+  slug?: string;
+  /** 這次擷取的各來源 ID */
+  refs: Partial<Record<SourceId, string>>;
+  /** 推算實裝版本用的各版本更新日 */
+  versions: () => Promise<VersionDate[]>;
+  /** 同一次擷取內共用的請求（例如兩個來源都要用的 HoYoWiki 條目） */
+  once: <T>(key: string, load: () => Promise<T>) => Promise<T>;
+};
+
 export type SourceAdapter = {
   id: SourceId;
   search: Partial<Record<EntityKind, (query: string) => Promise<SourceCandidate[]>>>;
-  fetch: Partial<Record<EntityKind, (ref: string) => Promise<SourceDraft>>>;
+  fetch: Partial<Record<EntityKind, (ref: string, ctx: FetchContext) => Promise<SourceDraft>>>;
 };
+
+/** 每次擷取一個新的 context */
+export function fetchContext(
+  refs: FetchContext["refs"],
+  slug: string | undefined,
+  versions: FetchContext["versions"],
+): FetchContext {
+  const cache = new Map<string, Promise<unknown>>();
+  return {
+    slug,
+    refs,
+    versions,
+    once: (key, load) => {
+      if (!cache.has(key)) cache.set(key, load());
+      return cache.get(key) as ReturnType<typeof load>;
+    },
+  };
+}
 
 const SEARCH_LIMIT = 20;
 const LIST_TTL = 10 * 60 * 1000;
@@ -75,6 +114,28 @@ export const yattaAdapter: SourceAdapter = {
     materials: yattaSearch("materials"),
   },
   fetch: {
+    async characters(ref, ctx) {
+      if (!ctx.slug) throw new Error("角色要先填 slug 才能擷取");
+      const gameId = Number(ref.split("-")[0]);
+      const traveler = travelerOf(ctx.slug);
+      const [avatar, fetter, versions] = await Promise.all([
+        fetchYatta(`avatar/${traveler ? `${gameId}-${traveler.element}` : gameId}`),
+        fetchYatta(`avatarFetter/${gameId}`),
+        ctx.versions(),
+      ]);
+      const c = await yattaCharacterOf({
+        slug: ctx.slug,
+        gameId,
+        avatar,
+        fetter,
+        versions,
+        quotes: async (name) => {
+          const entry = await hoyowikiEntryOf(ctx, name);
+          return entry ? hoyowikiTalentQuotes(entry) : new Map<string, string>();
+        },
+      });
+      return characterDraftOf(c);
+    },
     async materials(ref) {
       const id = Number(ref);
       const m = yattaMaterialOf(id, await fetchYatta(`material/${id}`));
@@ -115,6 +176,47 @@ const hoyowikiList = (menuId: string) =>
   });
 const hoyowikiCharacters = hoyowikiList(HOYOWIKI_MENU.characters);
 
+/** 角色的 HoYoWiki 條目：有 ID 時直接用，沒有時以名稱找；找不到時為 undefined */
+async function hoyowikiEntryOf(ctx: FetchContext, name?: string) {
+  const id =
+    ctx.refs.hoyowiki ??
+    (name ? (await hoyowikiCharacters()).find((x) => x.name === name)?.entry_page_id : undefined);
+  if (!id) return undefined;
+  return ctx.once(`hoyowiki:${id}`, () => fetchHoyowiki(hoyowikiEntryRequest(id)));
+}
+
+/** HoYoWiki 角色條目的基本資料（名稱、稱號、所屬、命之座、聲優、生日、簡介），只作為比對用的第二來源 */
+export function hoyowikiCharacterOf(entry: any): FetchedCharacter {
+  const info = new Map<string, string>();
+  for (const m of entry.page.modules)
+    for (const c of m.components)
+      if (c.component_id === "baseInfo")
+        for (const x of JSON.parse(c.data).list as { key: string; value: string[] }[])
+          info.set(x.key, x.value.map((v) => v.replace(/<[^>]*>/g, "").trim()).join("、"));
+  const text = (key: string) => info.get(key) || undefined;
+  const birthday = /^(\d+)月(\d+)日$/.exec(info.get("生日") ?? "");
+  const voiceActors = {
+    zhCN: text("華語 CV"),
+    en: text("英語 CV"),
+    ja: text("日語 CV"),
+    ko: text("韓語 CV"),
+  };
+  return {
+    ...(birthday ? { birthMonth: Number(birthday[1]), birthDay: Number(birthday[2]) } : {}),
+    i18n: {
+      "zh-TW": {
+        name: text("名字") ?? entry.page.name,
+        title: text("稱號"),
+        affiliation: text("所屬"),
+        constellationName: text("命之座"),
+        description: entry.page.desc?.replace(/<[^>]*>/g, "").trim() || undefined,
+        voiceActors: Object.values(voiceActors).some(Boolean) ? voiceActors : undefined,
+      } as CharacterI18n,
+    },
+  };
+}
+type CharacterI18n = NonNullable<FetchedCharacter["i18n"]>["zh-TW"];
+
 export const hoyowikiAdapter: SourceAdapter = {
   id: "hoyowiki",
   search: {
@@ -125,7 +227,13 @@ export const hoyowikiAdapter: SourceAdapter = {
         .map((x) => ({ ref: x.entry_page_id, name: x.name, icon: x.icon_url }));
     },
   },
-  fetch: {},
+  fetch: {
+    async characters(ref, ctx) {
+      return hoyowikiCharacterOf(
+        await hoyowikiEntryOf({ ...ctx, refs: { ...ctx.refs, hoyowiki: ref } }),
+      );
+    },
+  },
 };
 
 export const SOURCE_ADAPTERS: SourceAdapter[] = [yattaAdapter, hoyowikiAdapter];

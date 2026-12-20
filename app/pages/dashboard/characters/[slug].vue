@@ -98,6 +98,14 @@ function sectionOf(path: string, state: CharacterDraft) {
     :section-of="sectionOf"
     publishable
   >
+    <template #actions="{ state }">
+      <AdminCharacterFetch
+        :state="state"
+        :sections="sections"
+        :section-of="sectionOf"
+        @apply="(next) => Object.assign(state, next)"
+      />
+    </template>
     <template #default="{ state, isNew, section }">
       <AdminCharacterBasic
         v-if="section === 'basic'"

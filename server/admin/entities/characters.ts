@@ -12,7 +12,8 @@ import {
   type SQL,
 } from "drizzle-orm";
 import * as t from "../../db/schema";
-import { ABILITY_KINDS, characterDraft, type CharacterDraft } from "#shared/admin/schemas";
+import { abilityKey, abilityOrder, costOrder } from "#shared/admin/order";
+import { characterDraft, type CharacterDraft } from "#shared/admin/schemas";
 import type { AdminEntity, Tx } from "../entity";
 
 export type CharacterListItem = {
@@ -27,17 +28,6 @@ export type CharacterListItem = {
 };
 
 const ZH = "zh-TW" as const;
-
-const byOrder =
-  <T>(...keys: ((x: T) => number | string)[]) =>
-  (a: T, b: T) => {
-    for (const k of keys) {
-      const x = k(a);
-      const y = k(b);
-      if (x !== y) return x < y ? -1 : 1;
-    }
-    return 0;
-  };
 
 async function rowOf(db: Tx, slug: string) {
   const [row] = await db
@@ -149,13 +139,11 @@ async function writeChildren(tx: Tx, characterId: number, d: CharacterDraft) {
     })
     .from(t.characterAbilities)
     .where(eq(t.characterAbilities.characterId, characterId));
-  const keyOf = (a: { kind: string; sortOrder: number; isEnhanced: boolean }) =>
-    `${a.kind}:${a.sortOrder}:${a.isEnhanced}`;
-  const existingIds = new Map(existing.map((a) => [keyOf(a), a.id]));
+  const existingIds = new Map(existing.map((a) => [abilityKey(a), a.id]));
   const kept = new Set<number>();
   for (const a of d.abilities) {
     const columns = { icon: a.icon, parameters: a.parameters };
-    let abilityId = existingIds.get(keyOf(a));
+    let abilityId = existingIds.get(abilityKey(a));
     if (abilityId) {
       await tx
         .update(t.characterAbilities)
@@ -340,37 +328,23 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
         },
       },
       lore: { [ZH]: { stories: lore?.stories ?? [], voicelines: lore?.voicelines ?? [] } },
-      abilities: c.abilities
-        .sort(
-          byOrder(
-            (a) => ABILITY_KINDS.indexOf(a.kind),
-            (a) => a.sortOrder,
-            (a) => Number(a.isEnhanced),
-          ),
-        )
-        .map((a) => ({
-          kind: a.kind,
-          sortOrder: a.sortOrder,
-          isEnhanced: a.isEnhanced,
-          icon: a.icon,
-          parameters: a.parameters,
-          i18n: {
-            [ZH]: {
-              name: a.i18n[0]?.name ?? "",
-              description: a.i18n[0]?.description ?? "",
-              labels: a.i18n[0]?.labels ?? null,
-              labelsByLevel: a.i18n[0]?.labelsByLevel ?? null,
-            },
+      abilities: c.abilities.sort(abilityOrder).map((a) => ({
+        kind: a.kind,
+        sortOrder: a.sortOrder,
+        isEnhanced: a.isEnhanced,
+        icon: a.icon,
+        parameters: a.parameters,
+        i18n: {
+          [ZH]: {
+            name: a.i18n[0]?.name ?? "",
+            description: a.i18n[0]?.description ?? "",
+            labels: a.i18n[0]?.labels ?? null,
+            labelsByLevel: a.i18n[0]?.labelsByLevel ?? null,
           },
-        })),
+        },
+      })),
       costs: c.costs
-        .sort(
-          byOrder(
-            (x) => x.kind,
-            (x) => x.stage,
-            (x) => x.materialId,
-          ),
-        )
+        .sort(costOrder)
         .map(({ kind, stage, materialId, count }) => ({ kind, stage, materialId, count })),
       outfits: outfitRows.map((o) => ({
         outfitId: o.outfitId,
