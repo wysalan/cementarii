@@ -184,5 +184,7 @@ export const saveBody = z.object({
   data: z.unknown(),
   hash: z.string().optional(),
   restoredFrom: z.number().int().optional(), // 從修改紀錄還原時，該筆紀錄的 ID
+  // 一併新增的其他資料（例如角色用到、資料庫還沒有的素材），和主資料在同一個 transaction 寫入
+  related: z.array(z.object({ entity: z.string(), data: z.unknown() })).optional(),
 });
 export const deleteBody = z.object({ hash: z.string() });

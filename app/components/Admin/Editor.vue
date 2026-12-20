@@ -22,7 +22,11 @@ const props = defineProps<{
   sectionOf?: (path: string, state: T) => string;
   /** 有發布狀態（state.status） */
   publishable?: boolean;
+  /** 儲存時一併新增的其他資料（例如角色用到的新素材） */
+  related?: (state: T) => Related[];
 }>();
+type Related = { entity: string; data: unknown };
+const emit = defineEmits<{ saved: [related: Related[]] }>();
 
 defineSlots<{
   default(props: { state: T; isNew: boolean; section: string }): unknown;
@@ -76,15 +80,22 @@ const saving = ref(false);
 async function save() {
   if (!state.value) return;
   saving.value = true;
+  const related = props.related?.(state.value) ?? [];
   try {
     const res = await adminFetch<{ data: T; hash: string }>(
       isNew.value ? props.entity : path.value,
       {
         method: isNew.value ? "POST" : "PUT",
-        body: { data: state.value, hash: hash.value, restoredFrom: restoredFrom.value },
+        body: {
+          data: state.value,
+          hash: hash.value,
+          restoredFrom: restoredFrom.value,
+          ...(related.length ? { related } : {}),
+        },
       },
     );
     apply(res.data, res.hash);
+    emit("saved", related);
     toast.add({ color: "success", title: "已儲存" });
     if (isNew.value)
       await navigateTo(`/dashboard/${props.entity}/${encodeURIComponent(props.idOf(res.data))}`, {

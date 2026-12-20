@@ -2,21 +2,34 @@ import type { H3Event } from "h3";
 import { adminAuditLog } from "../db/schema";
 import { snapshotHash } from "#shared/admin/diff";
 import type { AnyAdminEntity, Tx } from "./entity";
+import { entityByName } from "./registry";
 
 type Action = "create" | "update" | "restore" | "delete" | "publish" | "unpublish";
 
 const actorOf = (event: H3Event) => event.context.admin?.email ?? "unknown";
 
-/** zod 驗證失敗時回 400，附上各欄位的錯誤 */
-function parseDraft(entity: AnyAdminEntity, data: unknown) {
+/** zod 驗證失敗時回 400，附上各欄位的錯誤（路徑加上 prefix） */
+function parseDraft(entity: AnyAdminEntity, data: unknown, prefix = "") {
   const result = entity.schema.safeParse(data);
   if (!result.success)
     throw createError({
       statusCode: 400,
       message: "資料格式錯誤",
-      data: result.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      data: result.error.issues.map((i) => ({
+        path: prefix + i.path.join("."),
+        message: i.message,
+      })),
     });
   return result.data;
+}
+
+/** 一併新增的資料：驗證後的 entity 與內容，錯誤路徑為 related.<順序>.<欄位> */
+function parseRelated(related: { entity: string; data: unknown }[] = []) {
+  return related.map((r, i) => {
+    const entity = entityByName(r.entity);
+    if (!entity) throw createError({ statusCode: 400, message: `沒有這種資料：${r.entity}` });
+    return { entity, draft: parseDraft(entity, r.data, `related.${i}.`) };
+  });
 }
 
 /** 鎖住主表那一列，並確認資料庫目前的整份資料與前端載入時相同 */
@@ -52,14 +65,38 @@ export async function saveEntity(
   event: H3Event,
   entity: AnyAdminEntity,
   id: unknown | undefined,
-  body: { data: unknown; hash?: string; restoredFrom?: number },
+  body: {
+    data: unknown;
+    hash?: string;
+    restoredFrom?: number;
+    related?: { entity: string; data: unknown }[];
+  },
 ) {
   const draft = parseDraft(entity, body.data);
+  const related = parseRelated(body.related);
   const db = useAdminDb(event);
   // 更新前的關聯也要清（例如拿掉的素材，詳細頁的「使用者」清單）
   const pathsBefore = id === undefined ? [] : await entity.cachePaths(db, id);
 
   const savedId = await db.transaction(async (tx) => {
+    for (const r of related) {
+      const relatedId = r.entity.idOf(r.draft);
+      if (await r.entity.lock(tx, relatedId))
+        throw createError({
+          statusCode: 409,
+          message: `要一併新增的 ${r.entity.name} ${relatedId} 已經存在，請重新整理後再試`,
+        });
+      await r.entity.insert(tx, r.draft);
+      await writeAudit(
+        tx,
+        event,
+        r.entity,
+        relatedId,
+        "create",
+        null,
+        await r.entity.load(tx, relatedId),
+      );
+    }
     if (id === undefined) {
       const newId = entity.idOf(draft);
       if (await entity.lock(tx, newId))
@@ -78,7 +115,10 @@ export async function saveEntity(
   });
 
   const paths = await entity.cachePaths(db, savedId);
-  await purgeApiCache([...new Set([...pathsBefore, ...paths])]);
+  const relatedPaths = await Promise.all(
+    related.map((r) => r.entity.cachePaths(db, r.entity.idOf(r.draft))),
+  );
+  await purgeApiCache([...new Set([...pathsBefore, ...paths, ...relatedPaths.flat()])]);
   return loadEntity(event, entity, savedId);
 }
 

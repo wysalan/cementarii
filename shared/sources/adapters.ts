@@ -72,6 +72,15 @@ function cachedList<T>(load: () => Promise<T>) {
   };
 }
 
+/** 英文名稱轉成 slug，例如 Yumemizuki Mizuki → yumemizuki-mizuki（與既有 124 位角色相符） */
+export const slugOf = (name: string) =>
+  name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
 /** 名稱包含關鍵字，或 ID 完全相同 */
 const matches = (query: string, id: string | number, name: string) =>
   String(id) === query.trim() || name.toLowerCase().includes(query.trim().toLowerCase());
@@ -115,16 +124,23 @@ export const yattaAdapter: SourceAdapter = {
   },
   fetch: {
     async characters(ref, ctx) {
-      if (!ctx.slug) throw new Error("角色要先填 slug 才能擷取");
       const gameId = Number(ref.split("-")[0]);
-      const traveler = travelerOf(ctx.slug);
+      // 新增時還沒有 slug：由英文名稱產生（旅行者不會新增，要先填）
+      let slug = ctx.slug;
+      if (!slug) {
+        if (ref.includes("-")) throw new Error("旅行者要先填 slug 才能擷取");
+        const en = await fetchYatta(`avatar/${gameId}`, "en").catch(() => undefined);
+        if (!en?.name) throw new Error("Yatta 還沒有這位角色的英文資料，請先手動填 slug");
+        slug = slugOf(en.name);
+      }
+      const traveler = travelerOf(slug);
       const [avatar, fetter, versions] = await Promise.all([
         fetchYatta(`avatar/${traveler ? `${gameId}-${traveler.element}` : gameId}`),
         fetchYatta(`avatarFetter/${gameId}`),
         ctx.versions(),
       ]);
       const c = await yattaCharacterOf({
-        slug: ctx.slug,
+        slug,
         gameId,
         avatar,
         fetter,
@@ -134,7 +150,7 @@ export const yattaAdapter: SourceAdapter = {
           return entry ? hoyowikiTalentQuotes(entry) : new Map<string, string>();
         },
       });
-      return characterDraftOf(c);
+      return { ...characterDraftOf(c), ...(ctx.slug ? {} : { slug }) };
     },
     async materials(ref) {
       const id = Number(ref);

@@ -6,6 +6,9 @@ import { versions } from "./entities/versions";
 
 const entities: Record<string, AnyAdminEntity> = { characters, materials, versions };
 
+/** 依名稱取得 entity */
+export const entityByName = (name: string): AnyAdminEntity | undefined => entities[name];
+
 /** 依路由參數取得 entity 與主鍵；不存在就回 404 */
 export function resolveEntity(event: H3Event) {
   const entity = entities[getRouterParam(event, "entity") ?? ""];

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { characterDraft, type CharacterDraft } from "#shared/admin/schemas";
+import { characterDraft, type CharacterDraft, type MaterialDraft } from "#shared/admin/schemas";
 
 definePageMeta({ layout: "admin" });
 
@@ -7,9 +7,13 @@ const route = useRoute();
 const slug = computed(() => (route.params.slug === "new" ? undefined : String(route.params.slug)));
 
 const adminFetch = useAdminApi();
-const { data: versionList } = await useAsyncData("admin-versions", () =>
+const { data: versionList, refresh: refreshVersions } = await useAsyncData("admin-versions", () =>
   adminFetch<{ items: { version: string }[] }>("versions", { query: { pageSize: 200 } }),
 );
+// 在其他分頁新增版本後，回到這頁時重新載入版本清單
+const onFocus = () => refreshVersions();
+onMounted(() => window.addEventListener("focus", onFocus));
+onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 const versions = computed(() => (versionList.value?.items ?? []).map((v) => v.version));
 
 const empty = (): CharacterDraft => ({
@@ -81,8 +85,18 @@ function sectionOf(path: string, state: CharacterDraft) {
   if (head === "lore") return path.includes("voicelines") ? "voicelines" : "stories";
   if (path.startsWith("i18n.zh-TW.glossary")) return "glossary";
   if (head === "stats" || head === "costs" || head === "outfits") return head;
+  if (head === "related") return "costs";
   return "basic";
 }
+
+// 素材消耗用到、資料庫還沒有的素材，儲存時一併新增
+const newMaterials = useNewMaterials();
+const relatedOf = (state: CharacterDraft) =>
+  newMaterials
+    .pendingOf(state.costs.map((c) => c.materialId).filter((id) => id > 0))
+    .map((data) => ({ entity: "materials", data }));
+const onSaved = (related: { entity: string; data: unknown }[]) =>
+  newMaterials.saved(related.map((r) => r.data as MaterialDraft));
 </script>
 
 <template>
@@ -97,10 +111,13 @@ function sectionOf(path: string, state: CharacterDraft) {
     :sections="sections"
     :section-of="sectionOf"
     publishable
+    :related="relatedOf"
+    @saved="onSaved"
   >
-    <template #actions="{ state }">
+    <template #actions="{ state, isNew }">
       <AdminCharacterFetch
         :state="state"
+        :is-new="isNew"
         :sections="sections"
         :section-of="sectionOf"
         @apply="(next) => Object.assign(state, next)"

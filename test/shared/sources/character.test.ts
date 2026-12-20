@@ -18,6 +18,15 @@ test("inferVersion：比更新日早一天實裝的仍算新版本", () => {
 });
 
 test("inferVersion：沒有填更新日的版本不會被選到，比所有版本都早時回傳 null", () => {
-  assert.equal(inferVersion(versions, new Date("2026-01-01T00:00:00Z")), "5.3");
+  assert.equal(inferVersion(versions, new Date("2025-01-20T00:00:00Z")), "5.3");
   assert.equal(inferVersion(versions, new Date("2020-01-01T00:00:00Z")), null);
+});
+
+test("inferVersion：實裝時間離最新版本開始超過 35 天時，視為版本還沒加進資料表", () => {
+  const versions = [
+    { version: "7.1", releasedOn: "2026-09-23" },
+    { version: "7.2", releasedOn: "2026-11-04" },
+  ];
+  assert.equal(inferVersion(versions, new Date("2026-11-25T10:00:00Z")), "7.2");
+  assert.equal(inferVersion(versions, new Date("2026-12-14T22:00:00Z")), null);
 });

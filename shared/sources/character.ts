@@ -203,6 +203,8 @@ export function inferVersion(versions: VersionDate[], at: Date) {
     if (start <= at.getTime() && (!found || start > found.start))
       found = { version: v.version, start };
   }
+  // 每個版本 42 天，既有角色最晚在版本開始後 28 天實裝；超過 35 天表示所屬的版本還沒加進資料表
+  if (found && at.getTime() - found.start > (35 + 2) * 86400e3) return null;
   return found?.version ?? null;
 }
 

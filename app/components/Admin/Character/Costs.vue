@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { storageConfig } from "@/site.config";
-import type { CharacterDraft } from "#shared/admin/schemas";
+import { type CharacterDraft, MATERIAL_CATEGORIES } from "#shared/admin/schemas";
+import { LUNARIS_URL } from "#shared/sources/images";
 
 type Cost = CharacterDraft["costs"][number];
 const costs = defineModel<Cost[]>({ required: true });
@@ -26,10 +27,91 @@ const groups = computed(() =>
 
 const add = (kind: Cost["kind"], stage: number) =>
   costs.value.push({ kind, stage, materialId: 0, count: 1 });
+
+// 資料庫還沒有的素材：從 Yatta 擷取後，儲存角色時一併新增
+const newMaterials = useNewMaterials();
+const missing = computed(() =>
+  newMaterials.missingOf(costs.value.map((c) => c.materialId).filter((id) => id > 0)),
+);
+const pending = computed(() =>
+  newMaterials.pendingOf(costs.value.map((c) => c.materialId).filter((id) => id > 0)),
+);
+const categoryItems = Object.entries(MATERIAL_CATEGORIES).map(([value, label]) => ({
+  value,
+  label,
+}));
+/** 素材名稱；資料庫還沒有、已擷取的標成將新增 */
+function materialLabel(id: number) {
+  const info = infoOf(id);
+  if (info) return info.name;
+  if (info === undefined) return "…";
+  const draft = newMaterials.drafts.value[id];
+  return draft ? `將新增：${draft.i18n["zh-TW"].name}` : "找不到素材";
+}
+const loadAll = () =>
+  missing.value.filter((id) => !newMaterials.drafts.value[id]).forEach(newMaterials.load);
 </script>
 
 <template>
   <div class="flex flex-col gap-6">
+    <section
+      v-if="missing.length"
+      class="rounded-lg border border-warning/50 bg-warning/5 p-3 flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="font-semibold">將一併新增的素材</h3>
+        <span class="text-sm text-muted">資料庫還沒有這些素材，儲存角色時會一起新增</span>
+        <UButton
+          v-if="missing.some((id) => !newMaterials.drafts.value[id])"
+          icon="i-lucide-download"
+          label="從 Yatta 擷取"
+          size="sm"
+          class="ms-auto"
+          :loading="newMaterials.loading.value.length > 0"
+          @click="loadAll"
+        />
+      </div>
+      <div v-for="id in missing" :key="id" class="flex flex-wrap items-center gap-2">
+        <template v-if="newMaterials.drafts.value[id]">
+          <img
+            :src="`${LUNARIS_URL}/items/${newMaterials.drafts.value[id]!.icon}.webp`"
+            alt=""
+            class="size-8 shrink-0"
+          />
+          <span class="text-sm w-20 shrink-0">{{ id }}</span>
+          <span class="text-sm flex-1 min-w-32">
+            {{ newMaterials.drafts.value[id]!.i18n["zh-TW"].name }}
+            <span class="text-muted">・{{ newMaterials.drafts.value[id]!.rarity }}★</span>
+          </span>
+          <UFormField
+            :name="`related.${pending.indexOf(newMaterials.drafts.value[id]!)}.category`"
+            class="w-full sm:w-56"
+          >
+            <USelect
+              v-model="newMaterials.drafts.value[id]!.category"
+              :items="categoryItems"
+              placeholder="選擇分類"
+              size="sm"
+              class="w-full"
+            />
+          </UFormField>
+        </template>
+        <template v-else>
+          <span class="text-sm w-20 shrink-0 ps-10">{{ id }}</span>
+          <span
+            class="text-sm flex-1"
+            :class="newMaterials.errors.value[id] ? 'text-error' : 'text-muted'"
+          >
+            {{
+              newMaterials.loading.value.includes(id)
+                ? "擷取中…"
+                : (newMaterials.errors.value[id] ?? "還沒擷取")
+            }}
+          </span>
+        </template>
+      </div>
+    </section>
+
     <section v-for="g in groups" :key="g.kind" class="flex flex-col gap-2">
       <h3 class="font-semibold">{{ g.label }}</h3>
       <div
@@ -52,11 +134,15 @@ const add = (kind: Cost["kind"], stage: number) =>
             </UFormField>
             <span
               class="text-sm truncate min-w-0 flex-1"
-              :class="infoOf(c.materialId) === null ? 'text-error' : ''"
+              :class="
+                infoOf(c.materialId) !== null
+                  ? ''
+                  : newMaterials.drafts.value[c.materialId]
+                    ? 'text-warning'
+                    : 'text-error'
+              "
             >
-              {{
-                infoOf(c.materialId) === null ? "找不到素材" : (infoOf(c.materialId)?.name ?? "…")
-              }}
+              {{ materialLabel(c.materialId) }}
             </span>
             <UFormField :name="`costs.${index}.count`" class="w-18 sm:w-24 shrink-0">
               <UInput v-model.number="c.count" type="number" size="sm" class="w-full" />

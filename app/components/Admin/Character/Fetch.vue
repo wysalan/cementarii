@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { diffDetailed } from "#shared/admin/diff";
 import type { CharacterDraft } from "#shared/admin/schemas";
+import type { SourceCandidate } from "#shared/sources/adapters";
 import { travelerOf } from "#shared/sources/character";
 import {
   applyCharacterFetch,
@@ -11,11 +12,16 @@ import {
   planCharacterFetch,
 } from "#shared/sources/characterFetch";
 import type { FieldSuggestion, SourceId } from "#shared/sources/suggest";
+import { LUNARIS_URL } from "#shared/sources/images";
 import { canonicalJson } from "#shared/sources/text";
 
-/** 從來源擷取角色：列出與目前資料不同的欄位與項目，挑選後填入表單（不會直接儲存） */
+/**
+ * 從來源擷取角色：列出與目前資料不同的欄位與項目，挑選後填入表單（不會直接儲存）。
+ * 新增時先以名稱搜尋候選，選好後整份填入
+ */
 const props = defineProps<{
   state: CharacterDraft;
+  isNew: boolean;
   sections: { label: string; value: string }[];
   sectionOf: (path: string, state: CharacterDraft) => string;
 }>();
@@ -119,6 +125,12 @@ async function hoyowikiRef() {
 type FetchResult = { ok: true; draft: FetchedCharacter } | { ok: false; error: string };
 
 async function run() {
+  if (props.isNew) {
+    query.value = props.state.i18n["zh-TW"].name;
+    searchOpen.value = true;
+    if (query.value) await search();
+    return;
+  }
   const yatta = yattaRef();
   if (!props.state.slug || !yatta) {
     toast.add({ color: "error", title: "先填 slug 與遊戲 ID 才能擷取" });
@@ -126,11 +138,21 @@ async function run() {
   }
   loading.value = true;
   try {
-    const hoyowiki = await hoyowikiRef();
+    await fetchAndPlan(yatta, await hoyowikiRef());
+    if (plan.value) open.value = true;
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** 向各來源擷取並與目前的資料比對；回傳 Yatta 的結果（新增時有產生的 slug） */
+async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
+  plan.value = undefined;
+  try {
     const asked: Record<string, string> = { yatta, ...(hoyowiki ? { hoyowiki } : {}) };
     const res = await adminFetch<Record<string, FetchResult>>("sources/fetch", {
       method: "POST",
-      body: { entity: "characters", refs: asked, slug: props.state.slug },
+      body: { entity: "characters", refs: asked, slug: props.state.slug || undefined },
     });
     failures.value = Object.entries(res).flatMap(([source, r]) =>
       r.ok ? [] : [{ source, message: r.error }],
@@ -153,11 +175,93 @@ async function run() {
     };
     plan.value = planCharacterFetch(JSON.parse(JSON.stringify(props.state)), sources);
     choice.value = defaultChoice(plan.value);
-    open.value = true;
+    return sources.yatta as (FetchedCharacter & { slug?: string }) | undefined;
   } catch (e) {
     const err = apiError(e);
     if (err.status !== undefined && err.status !== 403)
       toast.add({ color: "error", title: "擷取失敗", description: err.message });
+  }
+}
+
+// 新增：以名稱搜尋候選，選好 Yatta（必選）與 HoYoWiki（名稱相同的自動選）後整份填入
+const searchOpen = ref(false);
+const query = ref("");
+const searching = ref(false);
+const candidates = ref<Record<string, SourceCandidate[]>>({});
+const picked = ref<Record<string, string | undefined>>({});
+
+async function search() {
+  if (!query.value.trim()) return;
+  searching.value = true;
+  try {
+    const res = await adminFetch<Record<string, { ok: boolean; items?: SourceCandidate[] }>>(
+      "sources/search",
+      { query: { entity: "characters", q: query.value.trim() } },
+    );
+    candidates.value = Object.fromEntries(
+      Object.entries(res).map(([source, r]) => [source, r.items ?? []]),
+    );
+    const yatta = candidates.value.yatta ?? [];
+    picked.value = { yatta: yatta.length === 1 ? yatta[0]!.ref : undefined };
+    matchHoyowiki();
+  } catch (e) {
+    const err = apiError(e);
+    if (err.status !== undefined && err.status !== 403)
+      toast.add({ color: "error", title: "搜尋失敗", description: err.message });
+  } finally {
+    searching.value = false;
+  }
+}
+/** HoYoWiki 自動選名稱與 Yatta 候選相同的條目 */
+function matchHoyowiki() {
+  const name = candidates.value.yatta?.find((c) => c.ref === picked.value.yatta)?.name;
+  picked.value.hoyowiki = candidates.value.hoyowiki?.find((c) => c.name === name)?.ref;
+}
+function pickYatta(ref: string) {
+  picked.value.yatta = ref;
+  matchHoyowiki();
+}
+
+async function fillNew() {
+  const yatta = picked.value.yatta;
+  if (!yatta) return;
+  loading.value = true;
+  try {
+    const fetched = await fetchAndPlan(yatta, picked.value.hoyowiki);
+    if (!plan.value) return;
+    // 整份資料來自 Yatta，Yatta 失敗時不填入
+    if (!fetched) {
+      toast.add({
+        color: "error",
+        title: "Yatta 擷取失敗",
+        description: failures.value.find((f) => f.source === "yatta")?.message,
+      });
+      return;
+    }
+    const next = applyCharacterFetch(
+      JSON.parse(JSON.stringify(props.state)),
+      plan.value,
+      choice.value!,
+    );
+    if (!next.slug && fetched?.slug) next.slug = fetched.slug;
+    next.sourceRefs = { ...next.sourceRefs, ...refs.value };
+    // 實裝時間對應不到版本時留空，不沿用預設的最新版本
+    const noVersion = fetched && !fetched.releasedIn;
+    if (noVersion) next.releasedIn = "";
+    emit("apply", next);
+    searchOpen.value = false;
+    toast.add({
+      title: "已填入表單",
+      description: "請檢查各分頁（實裝版本、衣裝、素材消耗中要一併新增的素材）後再儲存。",
+    });
+    if (noVersion)
+      toast.add({
+        color: "warning",
+        title: "實裝版本對應不到",
+        description:
+          "實裝時間晚於目前所有版本。請在新分頁的「遊戲版本」新增版本，回到這頁後再選擇（版本清單會自動更新）。",
+        duration: 0,
+      });
   } finally {
     loading.value = false;
   }
@@ -245,6 +349,64 @@ function apply() {
     :ui="{ label: 'hidden sm:inline' }"
     @click="run"
   />
+
+  <UModal v-model:open="searchOpen" title="從來源建立角色">
+    <template #body>
+      <div class="flex flex-col gap-4">
+        <form class="flex gap-2" @submit.prevent="search">
+          <UInput
+            v-model="query"
+            icon="i-lucide-search"
+            placeholder="角色名稱或遊戲 ID"
+            class="flex-1"
+            autofocus
+          />
+          <UButton type="submit" label="搜尋" :loading="searching" />
+        </form>
+        <section v-for="source in ['yatta', 'hoyowiki']" :key="source" class="flex flex-col gap-1">
+          <h3 class="text-sm font-semibold">
+            {{ SOURCE_LABELS[source]
+            }}{{ source === "yatta" ? "（必選）" : "（選填，補技能引言）" }}
+          </h3>
+          <p v-if="!candidates[source]?.length" class="text-sm text-muted">沒有候選</p>
+          <button
+            v-for="c in candidates[source]"
+            :key="c.ref"
+            type="button"
+            class="flex items-center gap-3 rounded-md p-2 text-start hover:bg-elevated"
+            :class="picked[source] === c.ref ? 'bg-primary/10 ring-1 ring-primary' : ''"
+            @click="
+              source === 'yatta'
+                ? pickYatta(c.ref)
+                : (picked.hoyowiki = picked.hoyowiki === c.ref ? undefined : c.ref)
+            "
+          >
+            <img
+              v-if="c.icon"
+              :src="source === 'yatta' ? `${LUNARIS_URL}/avataricon/${c.icon}.webp` : c.icon"
+              alt=""
+              class="size-10 rounded-full bg-elevated"
+            />
+            <span class="flex-1">{{ c.name }}</span>
+            <span class="text-xs text-muted">{{ c.note ?? c.ref }}</span>
+          </button>
+        </section>
+      </div>
+    </template>
+    <template #footer>
+      <div class="flex justify-end gap-2 w-full">
+        <UButton label="取消" @click="searchOpen = false" />
+        <UButton
+          label="擷取並填入"
+          color="primary"
+          variant="solid"
+          :loading="loading"
+          :disabled="!picked.yatta"
+          @click="fillNew"
+        />
+      </div>
+    </template>
+  </UModal>
 
   <USlideover
     v-model:open="open"
