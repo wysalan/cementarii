@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
+import { portraitAssetsOf } from "#shared/sources/assets";
 import type { CharacterDraft } from "#shared/admin/schemas";
 
 type Outfit = CharacterDraft["outfits"][number];
@@ -42,11 +42,10 @@ function add() {
       class="rounded-lg border border-default p-3 flex flex-col gap-3"
     >
       <div class="flex items-center gap-3">
-        <img
+        <AdminAsset
           v-if="o.images.icon"
-          :src="`${storageConfig.baseUrl}/avatar-icon/${o.images.icon}.webp`"
-          alt=""
-          class="size-12 rounded-full bg-elevated"
+          :asset="portraitAssetsOf(o.images)[0]!"
+          img-class="size-12 rounded-full bg-elevated"
         />
         <span class="font-semibold flex-1 min-w-0 truncate">
           {{ o.i18n["zh-TW"].name || "（未命名）" }}
@@ -87,11 +86,10 @@ function add() {
         </UFormField>
         <UFormField label="立繪" :name="`${base}.${i}.images.gacha`" required>
           <div class="flex items-center gap-2">
-            <img
+            <AdminAsset
               v-if="o.images.gacha"
-              :src="`${storageConfig.baseUrl}/avatar-img/${o.images.gacha}.webp`"
-              alt=""
-              class="h-12 shrink-0"
+              :asset="portraitAssetsOf(o.images)[1]!"
+              img-class="h-12"
             />
             <UInput v-model="o.images.gacha" class="w-full" />
           </div>

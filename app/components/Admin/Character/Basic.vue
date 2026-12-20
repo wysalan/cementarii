@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
+import { portraitAssetsOf } from "#shared/sources/assets";
 import { BODY_TYPES, ELEMENTS, WEAPON_TYPES, type CharacterDraft } from "#shared/admin/schemas";
 
 const props = defineProps<{ isNew: boolean; versions: string[] }>();
@@ -154,22 +154,20 @@ const VOICE_ACTORS = [
   <div class="grid gap-4 sm:grid-cols-2">
     <UFormField label="頭像" name="images.icon" required>
       <div class="flex items-center gap-2">
-        <img
+        <AdminAsset
           v-if="state.images.icon"
-          :src="`${storageConfig.baseUrl}/avatar-icon/${state.images.icon}.webp`"
-          alt=""
-          class="size-12 shrink-0 rounded-full bg-elevated"
+          :asset="portraitAssetsOf(state.images)[0]!"
+          img-class="size-12 rounded-full bg-elevated"
         />
         <UInput v-model="state.images.icon" class="w-full" />
       </div>
     </UFormField>
     <UFormField label="立繪" name="images.gacha" required>
       <div class="flex items-center gap-2">
-        <img
+        <AdminAsset
           v-if="state.images.gacha"
-          :src="`${storageConfig.baseUrl}/avatar-img/${state.images.gacha}.webp`"
-          alt=""
-          class="h-12 shrink-0"
+          :asset="portraitAssetsOf(state.images)[1]!"
+          img-class="h-12"
         />
         <UInput v-model="state.images.gacha" class="w-full" />
       </div>

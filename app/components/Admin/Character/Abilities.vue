@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
+import { skillAsset } from "#shared/sources/assets";
 import { parseDescriptionText, parseTalentAttributes } from "@/utils/parser";
 import type { CharacterDraft } from "#shared/admin/schemas";
 
@@ -102,11 +102,10 @@ const remove = (index: number) => abilities.value.splice(index, 1);
       class="rounded-lg border border-default p-3 flex flex-col gap-3"
     >
       <div class="flex flex-wrap items-center gap-2">
-        <img
+        <AdminAsset
           v-if="a.icon"
-          :src="`${storageConfig.baseUrl}/skill-icon/${a.icon}.webp`"
-          alt=""
-          class="size-8 rounded-full bg-elevated"
+          :asset="skillAsset(a.icon)"
+          img-class="size-8 rounded-full bg-elevated"
         />
         <span class="font-semibold">{{ a.i18n["zh-TW"].name || "（未命名）" }}</span>
         <UBadge v-if="a.isEnhanced" label="加強後" color="info" variant="subtle" />

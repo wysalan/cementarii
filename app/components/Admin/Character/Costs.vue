@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { storageConfig } from "@/site.config";
 import { type CharacterDraft, MATERIAL_CATEGORIES } from "#shared/admin/schemas";
-import { LUNARIS_URL } from "#shared/sources/images";
+import { itemAsset } from "#shared/sources/assets";
 
 type Cost = CharacterDraft["costs"][number];
 const costs = defineModel<Cost[]>({ required: true });
@@ -73,11 +73,7 @@ const loadAll = () =>
       </div>
       <div v-for="id in missing" :key="id" class="flex flex-wrap items-center gap-2">
         <template v-if="newMaterials.drafts.value[id]">
-          <img
-            :src="`${LUNARIS_URL}/items/${newMaterials.drafts.value[id]!.icon}.webp`"
-            alt=""
-            class="size-8 shrink-0"
-          />
+          <AdminAsset :asset="itemAsset(newMaterials.drafts.value[id]!.icon)" img-class="size-8" />
           <span class="text-sm w-20 shrink-0">{{ id }}</span>
           <span class="text-sm flex-1 min-w-32">
             {{ newMaterials.drafts.value[id]!.i18n["zh-TW"].name }}

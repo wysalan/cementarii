@@ -7,7 +7,7 @@ const isFetchError = (e: unknown): e is FetchError => e instanceof Error && e.na
 type Options = {
   method?: "GET" | "POST" | "PUT" | "DELETE";
   query?: Record<string, unknown>;
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | FormData;
 };
 
 /** 欄位驗證錯誤（400 回傳的 data） */

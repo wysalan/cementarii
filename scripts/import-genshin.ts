@@ -35,7 +35,15 @@ import {
   yattaCharacterOf,
 } from "../shared/sources/character";
 import { inferLinkAliases } from "../shared/sources/glossary";
-import { LUNARIS_URL, R2_URL, r2Images } from "../shared/sources/images";
+import {
+  type ImageAsset,
+  itemAsset,
+  portraitAssets,
+  relicAsset,
+  skillAsset,
+  weaponAssets,
+} from "../shared/sources/assets";
+import { LUNARIS_URL, R2_URL } from "../shared/sources/images";
 import {
   alignVoicelines,
   diffStories,
@@ -1591,38 +1599,6 @@ async function fillMissing(
 }
 
 // ---------- 下載圖片（--download-images，匯入或同步新內容時也會自動下載） ----------
-
-/** 一張圖片：R2 上的路徑與 lunaris 上的路徑（皆不含 .webp）；R2 的檔名可能與遊戲內部名稱不同 */
-type ImageAsset = { target: string; source: string };
-
-/** 角色或衣裝的頭像與立繪（衣裝立繪是 UI_Costume_*，放在 lunaris 的 costume/） */
-function portraitAssets(raw: CharacterImages): ImageAsset[] {
-  const r2 = r2Images(raw);
-  return [
-    { target: `avatar-icon/${r2.icon}`, source: `avataricon/${raw.icon}` },
-    {
-      target: `avatar-img/${r2.gacha}`,
-      source: `${raw.gacha.startsWith("UI_Costume_") ? "costume" : "gachaimg"}/${raw.gacha}`,
-    },
-  ];
-}
-const skillAsset = (icon: string): ImageAsset => ({
-  target: `skill-icon/${icon}`,
-  source: `skills/${icon}`,
-});
-const itemAsset = (icon: string): ImageAsset => ({
-  target: `item-icon/${icon}`,
-  source: `items/${icon}`,
-});
-/** 武器的圖示與立繪在 R2 都放在 weapon-icon/ */
-const weaponAssets = (images: CharacterImages): ImageAsset[] => [
-  { target: `weapon-icon/${images.icon}`, source: `weaponicon/${images.icon}` },
-  { target: `weapon-icon/${images.gacha}`, source: `weapongacha/${images.gacha}` },
-];
-const relicAsset = (icon: string): ImageAsset => ({
-  target: `relic-icon/${icon}`,
-  source: `artifacts/${icon}`,
-});
 
 /** R2 還沒有、本機也還沒有的圖片，從 lunaris 下載到 ASSET_DIR/<R2 路徑>.webp（不寫入資料庫） */
 async function downloadAssets(assets: ImageAsset[]) {
