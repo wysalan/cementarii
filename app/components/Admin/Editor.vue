@@ -1,5 +1,6 @@
 <script setup lang="ts" generic="T extends object">
 import type { z } from "zod";
+import type { CheckIssue } from "#shared/admin/checks";
 import { diffValues } from "#shared/admin/diff";
 
 /**
@@ -75,6 +76,22 @@ function revert() {
   if (original.value) apply(original.value, hash.value);
 }
 
+// 發布前檢查的結果（發布時，或已發布的資料儲存時）
+const check = reactive({
+  open: false,
+  mode: "publish" as "publish" | "save" | "saved",
+  issues: [] as CheckIssue[],
+});
+function showCheck(mode: typeof check.mode, issues: CheckIssue[]) {
+  Object.assign(check, { open: true, mode, issues });
+}
+/** 422 是檢查沒通過，回傳檢查結果 */
+const checkIssuesOf = (err: { status?: number; data?: unknown }) =>
+  err.status === 422 ? (err.data as { issues?: CheckIssue[] } | undefined)?.issues : undefined;
+function jumpTo(path: string) {
+  if (props.sectionOf && state.value) tab.value = props.sectionOf(path, state.value);
+}
+
 // 儲存
 const saving = ref(false);
 async function save() {
@@ -82,7 +99,7 @@ async function save() {
   saving.value = true;
   const related = props.related?.(state.value) ?? [];
   try {
-    const res = await adminFetch<{ data: T; hash: string }>(
+    const res = await adminFetch<{ data: T; hash: string; warnings?: CheckIssue[] }>(
       isNew.value ? props.entity : path.value,
       {
         method: isNew.value ? "POST" : "PUT",
@@ -96,14 +113,24 @@ async function save() {
     );
     apply(res.data, res.hash);
     emit("saved", related);
-    toast.add({ color: "success", title: "已儲存" });
+    const warnings = res.warnings ?? [];
+    toast.add({
+      color: warnings.length ? "warning" : "success",
+      title: "已儲存",
+      description: warnings.length ? `還有 ${warnings.length} 項警告` : undefined,
+      actions: warnings.length
+        ? [{ label: "查看", onClick: () => showCheck("saved", warnings) }]
+        : undefined,
+    });
     if (isNew.value)
       await navigateTo(`/dashboard/${props.entity}/${encodeURIComponent(props.idOf(res.data))}`, {
         replace: true,
       });
   } catch (e) {
     const err = apiError(e);
-    if (err.status === 400 && Array.isArray(err.data)) {
+    const issues = checkIssuesOf(err);
+    if (issues) showCheck("save", issues);
+    else if (err.status === 400 && Array.isArray(err.data)) {
       const errors = (err.data as FieldIssue[]).map((i) => ({ name: i.path, message: i.message }));
       form.value?.setErrors(errors);
       onFormError({ errors });
@@ -139,19 +166,23 @@ async function remove() {
 // 發布與改回草稿：要先儲存修改
 const status = computed(() => (state.value as { status?: string } | undefined)?.status);
 const publishing = ref(false);
-async function togglePublish() {
+/** confirm：檢查只有警告時，確認後再發布 */
+async function togglePublish(confirm = false) {
   publishing.value = true;
   try {
     const action = status.value === "published" ? "unpublish" : "publish";
     const res = await adminFetch<{ data: T; hash: string }>(`${path.value}/${action}`, {
       method: "POST",
-      body: { hash: hash.value },
+      body: { hash: hash.value, ...(confirm ? { confirm } : {}) },
     });
     apply(res.data, res.hash);
+    check.open = false;
     toast.add({ color: "success", title: action === "publish" ? "已發布" : "已改回草稿" });
   } catch (e) {
     const err = apiError(e);
-    if (err.status !== 409 && err.status !== undefined && err.status !== 403)
+    const issues = checkIssuesOf(err);
+    if (issues) showCheck("publish", issues);
+    else if (err.status !== 409 && err.status !== undefined && err.status !== 403)
       toast.add({ color: "error", title: "操作失敗", description: err.message });
   } finally {
     publishing.value = false;
@@ -242,7 +273,7 @@ const tabs = computed(() => [
               :disabled="dirty"
               :loading="publishing"
               :ui="{ label: 'hidden sm:inline' }"
-              @click="togglePublish"
+              @click="togglePublish()"
             />
           </UTooltip>
         </template>
@@ -322,6 +353,15 @@ const tabs = computed(() => [
         @click="form?.submit()"
       />
     </div>
+
+    <AdminCheckDialog
+      v-model:open="check.open"
+      :issues="check.issues"
+      :mode="check.mode"
+      :confirming="publishing"
+      @confirm="togglePublish(true)"
+      @jump="jumpTo"
+    />
 
     <UModal v-model:open="deleteOpen" title="刪除這筆資料？">
       <template #body>

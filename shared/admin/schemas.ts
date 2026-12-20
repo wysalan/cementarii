@@ -286,3 +286,5 @@ export const saveBody = z.object({
   related: z.array(z.object({ entity: z.string(), data: z.unknown() })).optional(),
 });
 export const deleteBody = z.object({ hash: z.string() });
+/** 發布：只有警告時要 confirm 才會發布 */
+export const publishBody = z.object({ hash: z.string(), confirm: z.boolean().optional() });

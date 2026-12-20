@@ -80,7 +80,8 @@ const sections = [
 function sectionOf(path: string, state: CharacterDraft) {
   const [head, second] = path.split(".");
   if (head === "abilities") {
-    const kind = state.abilities[Number(second)]?.kind;
+    // abilities.<順序> 或 abilities.<種類>（發布前檢查用）
+    const kind = state.abilities[Number(second)]?.kind ?? second;
     return kind === "passive" || kind === "constellation" ? kind : "combat";
   }
   if (head === "lore") return path.includes("voicelines") ? "voicelines" : "stories";

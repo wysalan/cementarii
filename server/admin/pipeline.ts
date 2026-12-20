@@ -1,6 +1,8 @@
 import type { H3Event } from "h3";
 import { adminAuditLog } from "../db/schema";
 import { snapshotHash } from "#shared/admin/diff";
+import type { MaterialDraft } from "#shared/admin/schemas";
+import { checkDraft, checkFailed } from "./checks";
 import type { AnyAdminEntity, Tx } from "./entity";
 import { entityByName } from "./registry";
 
@@ -75,6 +77,19 @@ export async function saveEntity(
   const draft = parseDraft(entity, body.data);
   const related = parseRelated(body.related);
   const db = useAdminDb(event);
+  // 已發布的資料要通過檢查才能儲存（警告不擋，回傳給前端提示）
+  let warnings: unknown[] = [];
+  if (id !== undefined && (draft as { status?: string }).status === "published") {
+    const issues = await checkDraft(
+      event,
+      entity,
+      draft,
+      related.filter((r) => r.entity.name === "materials").map((r) => r.draft as MaterialDraft),
+    );
+    if (issues.some((i) => i.level === "error"))
+      throw checkFailed(issues, "已發布的資料沒有通過檢查，不能儲存");
+    warnings = issues;
+  }
   // 更新前的關聯也要清（例如拿掉的素材，詳細頁的「使用者」清單）
   const pathsBefore = id === undefined ? [] : await entity.cachePaths(db, id);
 
@@ -119,19 +134,29 @@ export async function saveEntity(
     related.map((r) => r.entity.cachePaths(db, r.entity.idOf(r.draft))),
   );
   await purgeApiCache([...new Set([...pathsBefore, ...paths, ...relatedPaths.flat()])]);
-  return loadEntity(event, entity, savedId);
+  return { ...(await loadEntity(event, entity, savedId)), warnings };
 }
 
-/** 發布或改回草稿 */
+/** 發布或改回草稿；發布前要通過檢查，只有警告時要 confirm 才發布 */
 export async function setEntityStatus(
   event: H3Event,
   entity: AnyAdminEntity,
   id: unknown,
   status: "draft" | "published",
   hash: string,
+  confirm = false,
 ) {
   if (!entity.setStatus) throw createError({ statusCode: 404, message: "這種資料沒有發布狀態" });
   const db = useAdminDb(event);
+  if (status === "published") {
+    // 檢查的是目前儲存的內容；之後在 transaction 內再比對一次 hash，確保發布的就是檢查過的
+    const current = await loadEntity(event, entity, id);
+    if (current.hash !== hash)
+      throw createError({ statusCode: 409, message: "資料已在別處修改，請重新載入" });
+    const issues = await checkDraft(event, entity, current.data);
+    if (issues.some((i) => i.level === "error") || (issues.length && !confirm))
+      throw checkFailed(issues, "發布前檢查沒有通過");
+  }
   await db.transaction(async (tx) => {
     const before = await lockAndCheck(tx, entity, id, hash);
     await entity.setStatus!(tx, id, status);
