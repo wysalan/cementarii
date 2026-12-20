@@ -1,0 +1,269 @@
+<script setup lang="ts" generic="T extends object">
+import type { z } from "zod";
+import { diffValues } from "#shared/admin/diff";
+
+/**
+ * 後台編輯頁的外框：載入整份資料、儲存列、刪除、離開提醒、歷史紀錄
+ * 欄位由預設 slot 提供，綁定 slot 傳出的 `state`
+ */
+const props = defineProps<{
+  /** API 的資料類別，例如 materials */
+  entity: string;
+  /** 沒有時是新增 */
+  id?: string;
+  title: string;
+  schema: z.ZodType<T>;
+  /** 新增時的初始值 */
+  empty: () => T;
+  idOf: (data: T) => string | number;
+}>();
+
+defineSlots<{ default(props: { state: T; isNew: boolean }): unknown }>();
+
+const adminFetch = useAdminApi();
+const toast = useToast();
+const form = useTemplateRef("form");
+
+const clone = (v: T): T => JSON.parse(JSON.stringify(v));
+const path = computed(() => `${props.entity}/${encodeURIComponent(props.id ?? "")}`);
+const isNew = computed(() => props.id === undefined);
+
+const original = ref<T>();
+const state = ref<T>();
+const hash = ref<string>();
+const restoredFrom = ref<number>();
+const loadError = ref<string>();
+
+function apply(data: T, newHash?: string) {
+  original.value = clone(data);
+  state.value = clone(data);
+  hash.value = newHash;
+  restoredFrom.value = undefined;
+}
+
+async function load() {
+  if (isNew.value) return apply(props.empty());
+  try {
+    const res = await adminFetch<{ data: T; hash: string }>(path.value);
+    apply(res.data, res.hash);
+  } catch (e) {
+    loadError.value = apiError(e).message;
+  }
+}
+await load();
+
+const changes = computed(() =>
+  original.value && state.value ? diffValues(original.value, state.value) : [],
+);
+const dirty = computed(() => changes.value.length > 0 || restoredFrom.value !== undefined);
+
+function revert() {
+  if (original.value) apply(original.value, hash.value);
+}
+
+// 儲存
+const saving = ref(false);
+async function save() {
+  if (!state.value) return;
+  saving.value = true;
+  try {
+    const res = await adminFetch<{ data: T; hash: string }>(
+      isNew.value ? props.entity : path.value,
+      {
+        method: isNew.value ? "POST" : "PUT",
+        body: { data: state.value, hash: hash.value, restoredFrom: restoredFrom.value },
+      },
+    );
+    apply(res.data, res.hash);
+    toast.add({ color: "success", title: "已儲存" });
+    if (isNew.value)
+      await navigateTo(`/dashboard/${props.entity}/${encodeURIComponent(props.idOf(res.data))}`, {
+        replace: true,
+      });
+  } catch (e) {
+    const err = apiError(e);
+    if (err.status === 400 && Array.isArray(err.data)) {
+      form.value?.setErrors(
+        (err.data as FieldIssue[]).map((i) => ({ name: i.path, message: i.message })),
+      );
+      toast.add({ color: "error", title: "有欄位不正確" });
+    } else if (err.status !== 409 && err.status !== undefined && err.status !== 403)
+      toast.add({ color: "error", title: "儲存失敗", description: err.message });
+  } finally {
+    saving.value = false;
+  }
+}
+
+// 刪除
+const deleteOpen = ref(false);
+const deleteRefs = ref<{ label: string }[]>([]);
+const deleting = ref(false);
+async function remove() {
+  deleting.value = true;
+  try {
+    await adminFetch(path.value, { method: "DELETE", body: { hash: hash.value } });
+    original.value = state.value; // 已刪除，離開時不用再提醒
+    deleteOpen.value = false;
+    toast.add({ color: "success", title: "已刪除" });
+    await navigateTo(`/dashboard/${props.entity}`);
+  } catch (e) {
+    const err = apiError(e);
+    if (err.status === 409 && Array.isArray(err.data)) deleteRefs.value = err.data;
+    else if (err.status !== 409 && err.status !== undefined && err.status !== 403)
+      toast.add({ color: "error", title: "刪除失敗", description: err.message });
+  } finally {
+    deleting.value = false;
+  }
+}
+
+// 從歷史紀錄還原：只載入表單，確認後再儲存
+const tab = ref("edit");
+function restore(snapshot: unknown, logId: number) {
+  state.value = clone(snapshot as T);
+  restoredFrom.value = logId;
+  tab.value = "edit";
+  toast.add({ title: `已載入 #${logId} 的內容`, description: "確認後按「儲存」才會寫入。" });
+}
+
+// 離開提醒
+onBeforeRouteLeave(() => {
+  if (dirty.value && !window.confirm("有未儲存的修改，確定要離開嗎？")) return false;
+});
+const onBeforeUnload = (e: BeforeUnloadEvent) => {
+  if (dirty.value) e.preventDefault();
+};
+onMounted(() => window.addEventListener("beforeunload", onBeforeUnload));
+onBeforeUnmount(() => window.removeEventListener("beforeunload", onBeforeUnload));
+
+const tabs = [
+  { label: "編輯", value: "edit", slot: "edit" as const },
+  { label: "歷史紀錄", value: "history", slot: "history" as const },
+];
+</script>
+
+<template>
+  <AdminPanel :title="title">
+    <template #actions>
+      <div class="flex items-center gap-2">
+        <UPopover v-if="changes.length">
+          <UButton
+            variant="ghost"
+            color="warning"
+            :label="`${changes.length} 項未儲存`"
+            class="hidden sm:inline-flex"
+          />
+          <template #content>
+            <div class="p-3 max-w-[90vw] w-120 max-h-[70vh] overflow-auto">
+              <AdminDiffList :entries="changes" />
+            </div>
+          </template>
+        </UPopover>
+        <UBadge
+          v-if="restoredFrom"
+          :label="`還原自 #${restoredFrom}`"
+          color="info"
+          variant="subtle"
+        />
+        <div class="hidden md:flex items-center gap-2">
+          <UButton label="全部還原" :disabled="!dirty" @click="revert" />
+          <UButton
+            label="儲存"
+            color="primary"
+            variant="solid"
+            :loading="saving"
+            :disabled="!dirty || !state"
+            @click="form?.submit()"
+          />
+        </div>
+        <UButton
+          v-if="!isNew && state"
+          icon="i-lucide-trash-2"
+          color="error"
+          variant="ghost"
+          aria-label="刪除"
+          @click="((deleteRefs = []), (deleteOpen = true))"
+        />
+      </div>
+    </template>
+
+    <UAlert v-if="loadError" color="error" :title="loadError" />
+    <div v-else-if="state" class="pb-20 md:pb-0">
+      <UTabs v-if="!isNew" v-model="tab" :items="tabs" :unmount-on-hide="false" class="w-full">
+        <template #edit>
+          <UForm
+            ref="form"
+            :schema="schema"
+            :state="state"
+            class="flex flex-col gap-4 pt-2"
+            @submit="save"
+          >
+            <slot :state="state" :is-new="isNew" />
+          </UForm>
+        </template>
+        <template #history>
+          <AdminHistory
+            :key="hash"
+            :entity="entity"
+            :id="id!"
+            :current="state"
+            @restore="restore"
+          />
+        </template>
+      </UTabs>
+      <UForm
+        v-else
+        ref="form"
+        :schema="schema"
+        :state="state"
+        class="flex flex-col gap-4"
+        @submit="save"
+      >
+        <slot :state="state" :is-new="isNew" />
+      </UForm>
+    </div>
+
+    <!-- 手機版：儲存列固定在底部 -->
+    <div
+      v-if="state"
+      class="md:hidden fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-default bg-default p-3"
+    >
+      <span class="text-sm text-muted flex-1">{{
+        dirty ? `${changes.length} 項未儲存` : "沒有修改"
+      }}</span>
+      <UButton label="還原" :disabled="!dirty" @click="revert" />
+      <UButton
+        label="儲存"
+        color="primary"
+        variant="solid"
+        :loading="saving"
+        :disabled="!dirty"
+        @click="form?.submit()"
+      />
+    </div>
+
+    <UModal v-model:open="deleteOpen" title="刪除這筆資料？">
+      <template #body>
+        <div v-if="deleteRefs.length" class="flex flex-col gap-2">
+          <p>還有以下資料引用它，請先移除引用：</p>
+          <ul class="list-disc ps-5 text-sm">
+            <li v-for="r in deleteRefs" :key="r.label">{{ r.label }}</li>
+          </ul>
+        </div>
+        <p v-else>刪除後可以從歷史紀錄找到最後的內容重新建立。</p>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton label="取消" @click="deleteOpen = false" />
+          <UButton
+            v-if="!deleteRefs.length"
+            label="刪除"
+            color="error"
+            variant="solid"
+            :loading="deleting"
+            @click="remove"
+          />
+        </div>
+      </template>
+    </UModal>
+  </AdminPanel>
+</template>
