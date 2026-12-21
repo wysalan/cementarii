@@ -324,11 +324,19 @@ const tabs = computed(() => [
               :current="state"
               @restore="restore"
             />
+            <AdminLocaleTabs
+              v-else-if="'i18n' in state && item.value !== 'stats' && item.value !== 'costs'"
+            >
+              <slot :state="state" :is-new="isNew" :section="String(item.value)" />
+            </AdminLocaleTabs>
             <div v-else class="flex flex-col gap-4 pt-2">
               <slot :state="state" :is-new="isNew" :section="String(item.value)" />
             </div>
           </template>
         </UTabs>
+        <AdminLocaleTabs v-else-if="'i18n' in state">
+          <slot :state="state" :is-new="isNew" :section="sectionItems[0]!.value" />
+        </AdminLocaleTabs>
         <div v-else class="flex flex-col gap-4">
           <slot :state="state" :is-new="isNew" :section="sectionItems[0]!.value" />
         </div>
