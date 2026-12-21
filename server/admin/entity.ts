@@ -6,7 +6,7 @@ import type { ListQuery } from "#shared/admin/schemas";
 export type Tx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /** 刪除前找到的引用，例如「角色 hu-tao 的素材消耗」 */
-export type Reference = { label: string };
+export type Reference = { label: string; to?: string };
 
 /**
  * 後台的一種資料（素材、版本、角色…）

@@ -2,7 +2,7 @@
 import { portraitAssetsOf } from "#shared/sources/assets";
 import { BODY_TYPES, ELEMENTS, WEAPON_TYPES, type CharacterDraft } from "#shared/admin/schemas";
 
-const props = defineProps<{ isNew: boolean; versions: string[] }>();
+defineProps<{ isNew: boolean; versions: string[] }>();
 const state = defineModel<CharacterDraft>({ required: true });
 const text = computed(() => state.value.i18n["zh-TW"]);
 
@@ -22,8 +22,6 @@ const BODY_LABELS: Record<(typeof BODY_TYPES)[number], string> = {
 };
 const bodyItems = BODY_TYPES.map((b) => ({ label: BODY_LABELS[b], value: b }));
 const rarityItems = [4, 5].map((n) => ({ label: "★".repeat(n), value: n }));
-const versionItems = computed(() => props.versions.map((v) => ({ label: v, value: v })));
-const optionalVersionItems = computed(() => [{ label: "無", value: NONE }, ...versionItems.value]);
 
 /** 空字串存成 NULL */
 const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
@@ -132,16 +130,16 @@ const VOICE_ACTORS = [
       </div>
     </UFormField>
     <UFormField label="實裝版本" name="releasedIn" required>
-      <USelect v-model="state.releasedIn" :items="versionItems" class="w-full" />
+      <AdminVersionSelect v-model="state.releasedIn" :versions="versions" />
     </UFormField>
     <UFormField label="實裝時間（UTC+8）" name="releasedAt">
       <UInput v-model="releasedAtInput" type="datetime-local" class="w-full" />
     </UFormField>
     <UFormField label="角色加強版本" name="enhancedIn">
-      <USelect
+      <AdminVersionSelect
         :model-value="state.enhancedIn ?? NONE"
-        :items="optionalVersionItems"
-        class="w-full"
+        :versions="versions"
+        empty-label="無"
         @update:model-value="(v) => (state.enhancedIn = v === NONE ? null : String(v))"
       />
     </UFormField>

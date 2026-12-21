@@ -258,8 +258,7 @@ async function fillNew() {
       toast.add({
         color: "warning",
         title: "實裝版本對應不到",
-        description:
-          "實裝時間晚於目前所有版本。請在新分頁的「遊戲版本」新增版本，回到這頁後再選擇（版本清單會自動更新）。",
+        description: "請在基本資料的「實裝版本」選單選取版本，或直接新增版本。",
         duration: 0,
       });
   } finally {

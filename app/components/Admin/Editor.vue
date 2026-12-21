@@ -143,7 +143,7 @@ async function save() {
 
 // 刪除
 const deleteOpen = ref(false);
-const deleteRefs = ref<{ label: string }[]>([]);
+const deleteRefs = ref<{ label: string; to?: string }[]>([]);
 const deleting = ref(false);
 async function remove() {
   deleting.value = true;
@@ -375,8 +375,13 @@ const tabs = computed(() => [
       <template #body>
         <div v-if="deleteRefs.length" class="flex flex-col gap-2">
           <p>還有以下資料引用它，請先移除引用：</p>
-          <ul class="list-disc ps-5 text-sm">
-            <li v-for="r in deleteRefs" :key="r.label">{{ r.label }}</li>
+          <ul class="list-disc ps-5 text-sm max-h-[50vh] overflow-auto space-y-2 break-words">
+            <li v-for="r in deleteRefs" :key="r.label">
+              <NuxtLink v-if="r.to" :to="r.to" target="_blank" class="text-primary hover:underline"
+                >{{ r.label }} ↗</NuxtLink
+              >
+              <template v-else>{{ r.label }}</template>
+            </li>
           </ul>
         </div>
         <p v-else>刪除後可以從歷史紀錄找到最後的內容重新建立。</p>

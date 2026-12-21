@@ -1,4 +1,4 @@
-import { count, desc, eq, or } from "drizzle-orm";
+import { and, desc, eq, or } from "drizzle-orm";
 import * as t from "../../db/schema";
 import { versionDraft, type VersionDraft } from "#shared/admin/schemas";
 import type { AdminEntity, Reference } from "../entity";
@@ -51,18 +51,105 @@ export const versions: AdminEntity<string, VersionDraft, VersionListItem> = {
   },
 
   async references(tx, id) {
-    const checks = [
-      ["角色", t.characters, or(eq(t.characters.releasedIn, id), eq(t.characters.enhancedIn, id))],
-      ["武器", t.weapons, eq(t.weapons.releasedIn, id)],
-      ["聖遺物", t.artifactSets, eq(t.artifactSets.releasedIn, id)],
-      ["衣裝", t.outfits, eq(t.outfits.releasedIn, id)],
-      ["祈願卡池", t.wishBanners, eq(t.wishBanners.version, id)],
-    ] as const;
-    const refs: Reference[] = [];
-    for (const [label, table, where] of checks) {
-      const [row] = await tx.select({ n: count() }).from(table).where(where);
-      if (row && row.n > 0) refs.push({ label: `${row.n} 筆${label}` });
-    }
+    const [characters, weapons, artifacts, outfits, banners] = await Promise.all([
+      tx
+        .select({
+          name: t.characterI18n.name,
+          slug: t.characters.slug,
+          releasedIn: t.characters.releasedIn,
+          enhancedIn: t.characters.enhancedIn,
+        })
+        .from(t.characters)
+        .leftJoin(
+          t.characterI18n,
+          and(
+            eq(t.characterI18n.characterId, t.characters.id),
+            eq(t.characterI18n.locale, "zh-TW"),
+          ),
+        )
+        .where(or(eq(t.characters.releasedIn, id), eq(t.characters.enhancedIn, id)))
+        .orderBy(t.characters.slug),
+      tx
+        .select({ slug: t.weapons.slug, name: t.weaponI18n.name })
+        .from(t.weapons)
+        .leftJoin(
+          t.weaponI18n,
+          and(eq(t.weaponI18n.weaponId, t.weapons.id), eq(t.weaponI18n.locale, "zh-TW")),
+        )
+        .where(eq(t.weapons.releasedIn, id))
+        .orderBy(t.weapons.slug),
+      tx
+        .select({ slug: t.artifactSets.slug, name: t.artifactSetI18n.name })
+        .from(t.artifactSets)
+        .leftJoin(
+          t.artifactSetI18n,
+          and(
+            eq(t.artifactSetI18n.setId, t.artifactSets.id),
+            eq(t.artifactSetI18n.locale, "zh-TW"),
+          ),
+        )
+        .where(eq(t.artifactSets.releasedIn, id))
+        .orderBy(t.artifactSets.slug),
+      tx
+        .select({
+          id: t.outfits.id,
+          variant: t.outfits.variant,
+          name: t.outfitI18n.name,
+          owner: t.characters.slug,
+        })
+        .from(t.outfits)
+        .leftJoin(
+          t.outfitI18n,
+          and(
+            eq(t.outfitI18n.outfitId, t.outfits.id),
+            eq(t.outfitI18n.variant, t.outfits.variant),
+            eq(t.outfitI18n.locale, "zh-TW"),
+          ),
+        )
+        .leftJoin(
+          t.characterOutfits,
+          and(
+            eq(t.characterOutfits.outfitId, t.outfits.id),
+            eq(t.characterOutfits.variant, t.outfits.variant),
+          ),
+        )
+        .leftJoin(t.characters, eq(t.characters.id, t.characterOutfits.characterId))
+        .where(eq(t.outfits.releasedIn, id))
+        .orderBy(t.outfits.id, t.outfits.variant, t.characters.slug),
+      tx
+        .select({
+          id: t.wishBanners.id,
+          pool: t.wishBanners.pool,
+          startsAt: t.wishBanners.startsAt,
+        })
+        .from(t.wishBanners)
+        .where(eq(t.wishBanners.version, id))
+        .orderBy(t.wishBanners.startsAt, t.wishBanners.id),
+    ]);
+    const title = ({ name, slug }: { name: string | null; slug: string }) =>
+      name ? `${name} · ${slug}` : slug;
+    const poolNames = { character: "角色", weapon: "武器", chronicled: "集錄" };
+    const refs: Reference[] = [
+      ...characters.map((c) => ({
+        label: `角色 ${title(c)}（${[c.releasedIn === id && "實裝", c.enhancedIn === id && "加強"].filter(Boolean).join("、")}）`,
+        to: `/dashboard/characters/${encodeURIComponent(c.slug)}`,
+      })),
+      ...weapons.map((w) => ({
+        label: `武器 ${title(w)}`,
+        to: `/dashboard/weapons/${encodeURIComponent(w.slug)}`,
+      })),
+      ...artifacts.map((a) => ({
+        label: `聖遺物 ${title(a)}`,
+        to: `/dashboard/artifacts/${encodeURIComponent(a.slug)}`,
+      })),
+      ...outfits.map((o) => ({
+        label: `衣裝 ${o.name ?? ""} #${o.id}（${o.variant}）${o.owner ?? ""}`,
+        to: o.owner ? `/dashboard/characters/${encodeURIComponent(o.owner)}` : undefined,
+      })),
+      ...banners.map((b) => ({
+        label: `祈願卡池 #${b.id} · ${poolNames[b.pool]} · ${b.startsAt.slice(0, 16)}`,
+      })),
+    ];
     return refs;
   },
 

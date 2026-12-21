@@ -8,10 +8,6 @@ const props = defineProps<{ versions: string[]; gameId: number; images: Outfit["
 const base = "outfits";
 
 const NONE = "none";
-const versionItems = computed(() => [
-  { label: "未填", value: NONE },
-  ...props.versions.map((v) => ({ label: v, value: v })),
-]);
 
 /** 只能有一套預設衣裝 */
 function setDefault(o: Outfit) {
@@ -72,10 +68,10 @@ function add() {
           <UInput v-model="o.i18n['zh-TW'].name" class="w-full" />
         </UFormField>
         <UFormField label="實裝版本" :name="`${base}.${i}.releasedIn`">
-          <USelect
+          <AdminVersionSelect
             :model-value="o.releasedIn ?? NONE"
-            :items="versionItems"
-            class="w-full"
+            :versions="versions"
+            empty-label="未填"
             @update:model-value="(v) => (o.releasedIn = v === NONE ? null : String(v))"
           />
         </UFormField>
