@@ -1,23 +1,36 @@
-import { z } from "zod";
-import { and, desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, lt, type SQL } from "drizzle-orm";
+import { auditQuery, auditRange } from "#shared/admin/audit";
 
-const query = z.object({
-  entity: z.string().optional(),
-  id: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-});
-
-/** 修改紀錄，新的在前 */
+/** 全站列表只讀摘要，單筆歷史及展開明細才需要前後快照。 */
 export default defineEventHandler(async (event) => {
-  const { entity, id, limit } = await getValidatedQuery(event, query.parse);
+  const { entity, id, logId, from, to, summary, limit, offset } = await getValidatedQuery(
+    event,
+    auditQuery.parse,
+  );
+  const { since, until } = auditRange(from, to);
   const log = tables.adminAuditLog;
   const conditions: SQL[] = [];
   if (entity) conditions.push(eq(log.entity, entity));
   if (id) conditions.push(eq(log.entityId, id));
-  return useAdminDb(event)
-    .select()
+  if (logId) conditions.push(eq(log.id, logId));
+  if (since) conditions.push(gte(log.at, since));
+  if (until) conditions.push(lt(log.at, until));
+  const db = useAdminDb(event);
+  const query =
+    summary === "1"
+      ? db.select({
+          id: log.id,
+          at: log.at,
+          actor: log.actor,
+          entity: log.entity,
+          entityId: log.entityId,
+          action: log.action,
+        })
+      : db.select();
+  return query
     .from(log)
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(log.at), desc(log.id))
-    .limit(limit);
+    .limit(limit)
+    .offset(offset);
 });

@@ -1,26 +1,13 @@
 <script setup lang="ts">
 import { diffValues } from "#shared/admin/diff";
-
-type AuditEntry = {
-  id: number;
-  at: string;
-  actor: string;
-  action: "create" | "update" | "delete" | "publish" | "unpublish" | "restore";
-  before: unknown;
-  after: unknown;
-};
+import {
+  auditActions as ACTIONS,
+  auditTime as formatTime,
+  type AuditEntry,
+} from "#shared/admin/audit";
 
 const props = defineProps<{ entity: string; id: string; current: unknown }>();
 const emit = defineEmits<{ restore: [snapshot: unknown, logId: number] }>();
-
-const ACTIONS: Record<AuditEntry["action"], string> = {
-  create: "新增",
-  update: "修改",
-  delete: "刪除",
-  publish: "發布",
-  unpublish: "取消發布",
-  restore: "還原",
-};
 
 const adminFetch = useAdminApi();
 const { data: entries, status } = useAsyncData(`audit:${props.entity}:${props.id}`, () =>
@@ -30,7 +17,6 @@ const { data: entries, status } = useAsyncData(`audit:${props.entity}:${props.id
 );
 
 const snapshotOf = (e: AuditEntry) => e.after ?? e.before;
-const formatTime = (at: string) => new Date(at).toLocaleString("zh-TW", { hour12: false });
 
 // 選一筆：和目前的表單比較；選兩筆：兩個版本互相比較（舊的在左）
 const selected = ref<number[]>([]);
