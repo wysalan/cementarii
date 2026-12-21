@@ -15,11 +15,55 @@ const LINK_ALIAS_KEY_OF: Record<string, LinkAliasKey> = {
   passive: "linkToPassive",
   constellation: "linkToConstellation",
 };
-/** 與 app/utils/parser.ts 的 stripKeyword 相同 */
+export const LINK_TYPE = {
+  normal_attack: "talent",
+  elemental_skill: "talent",
+  elemental_burst: "talent",
+  alternate_sprint: "talent",
+  passive: "passive",
+  constellation: "constellation",
+};
+
+/**
+ * 找出 `{LINK}` 關鍵字對應的類型與名稱
+ * 順序：名詞說明中的別名（`linkTo*`）→ 技能名稱 → 相關效果（`relatedEffects`）
+ */
+export function resolveLink(
+  keyword: string,
+  linkTypeOf: Map<string, string>,
+  glossary: Glossary | null,
+): [type: string, name: string] {
+  const aliases = [
+    ["effect", glossary?.linkToEffect],
+    ["talent", glossary?.linkToTalent],
+    ["passive", glossary?.linkToPassive],
+    ["constellation", glossary?.linkToConstellation],
+  ] as const;
+  for (const [type, map] of aliases) {
+    const target = map?.[keyword];
+    if (target) return [type, target];
+  }
+  const type = linkTypeOf.get(keyword);
+  if (type) return [type, keyword];
+  if (glossary?.relatedEffects?.[keyword] !== undefined) return ["effect", keyword];
+  return ["unknown", keyword];
+}
+
+export function linkKeywords(texts: string[]) {
+  return new Set(
+    texts.flatMap((text) =>
+      [...text.matchAll(/\{LINK\}([\s\S]*?)\{\/LINK\}/g)]
+        .map((m) => stripKeyword(m[1]!.replace(/<[^>]*>/g, "")))
+        .filter(Boolean),
+    ),
+  );
+}
+
+/** 去掉關鍵字中的引號與書名號 */
 export const stripKeyword = (s: string) => s.replace(/[「」『』《》〈〉]/g, "").trim();
 
 /**
- * 找出 {LINK} 關鍵字中，前端（app/utils/parser.ts 的 resolveLink）對不到的，補上 glossary 的 linkTo* 別名：
+ * 找出 {LINK} 關鍵字中，前端（resolveLink）對不到的，補上 glossary 的 linkTo* 別名：
  * 依序在 relatedEffects 的名稱（包含關鍵字者，例如 強化效果 → 額外強化效果）、relatedEffects 的說明、
  * 天賦、固有天賦、命之座的描述中尋找提到關鍵字的項目，只有一個符合時才加入；
  * 多個符合時，若只有一個的名稱包含關鍵字（夜魂加持 → 夜魂加持·伊法）就選它，其餘只列出不處理。
@@ -33,13 +77,10 @@ export function inferLinkAliases(
   const plain = (s: string) => s.replace(/\{LINK\}.*?\{\/LINK\}/g, "").replace(/<[^>]*>/g, "");
   const effects = glossary.relatedEffects ?? {};
   const names = new Set(abilities.map((a) => a.i18n.name));
-  const keywords = new Set(
-    [...abilities.map((a) => a.i18n.description), ...Object.values(effects)].flatMap((text) =>
-      [...text.matchAll(/\{LINK\}(.*?)\{\/LINK\}/g)].map((m) =>
-        stripKeyword(m[1]!.replace(/<[^>]*>/g, "")),
-      ),
-    ),
-  );
+  const keywords = linkKeywords([
+    ...abilities.map((a) => a.i18n.description),
+    ...Object.values(effects),
+  ]);
   const added: { key: LinkAliasKey; keyword: string; target: string }[] = [];
   const skipped: string[] = [];
   for (const kw of keywords) {

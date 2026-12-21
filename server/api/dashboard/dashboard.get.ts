@@ -1,11 +1,11 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { missingCharacterData } from "#shared/admin/dashboard";
 
-/** 後台首頁的待處理事項（目前只列草稿） */
 export default defineEventHandler(async (event) => {
   const db = useAdminDb(event);
   const t = tables;
 
-  const [characters, weapons, artifacts] = await Promise.all([
+  const [characters, weapons, artifacts, materials, rows] = await Promise.all([
     db
       .select({
         slug: t.characters.slug,
@@ -41,6 +41,53 @@ export default defineEventHandler(async (event) => {
       )
       .where(eq(t.artifactSets.status, "draft"))
       .orderBy(desc(t.artifactSets.updatedAt)),
+    db
+      .select({ id: t.materials.id, name: t.materialI18n.name })
+      .from(t.materials)
+      .leftJoin(
+        t.materialI18n,
+        and(eq(t.materialI18n.materialId, t.materials.id), eq(t.materialI18n.locale, "zh-TW")),
+      )
+      .where(isNull(t.materialI18n.sources))
+      .orderBy(t.materials.id),
+    db.query.characters.findMany({
+      columns: { slug: true },
+      orderBy: (c, { asc }) => asc(c.slug),
+      with: {
+        i18n: {
+          columns: { name: true, glossary: true },
+          where: (i, { eq }) => eq(i.locale, "zh-TW"),
+        },
+        abilities: {
+          columns: { kind: true, isEnhanced: true },
+          orderBy: (a, { asc }) => [asc(a.kind), asc(a.sortOrder), asc(a.isEnhanced)],
+          with: {
+            i18n: {
+              columns: { name: true, description: true },
+              where: (i, { eq }) => eq(i.locale, "zh-TW"),
+            },
+          },
+        },
+      },
+    }),
   ]);
-  return { drafts: { characters, weapons, artifacts } };
+  type Issue = { slug: string; name: string | null; details: string[] };
+  const quotes: Issue[] = [];
+  const links: Issue[] = [];
+  for (const row of rows) {
+    const text = row.i18n[0];
+    const missing = missingCharacterData(
+      row.abilities.map((a) => ({
+        kind: a.kind,
+        isEnhanced: a.isEnhanced,
+        name: a.i18n[0]?.name ?? "",
+        description: a.i18n[0]?.description ?? "",
+      })),
+      text?.glossary ?? null,
+    );
+    const item = { slug: row.slug, name: text?.name ?? null };
+    if (missing.quotes.length) quotes.push({ ...item, details: missing.quotes });
+    if (missing.links.length) links.push({ ...item, details: missing.links });
+  }
+  return { drafts: { characters, weapons, artifacts }, missing: { quotes, materials, links } };
 });
