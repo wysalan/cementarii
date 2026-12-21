@@ -107,7 +107,7 @@ export const RefinementParamsSchema = z.array(
   z.array(z.string()).length(5),
 ) satisfies z.ZodType<RefinementParams>;
 
-// genshin-db 的素材另外帶有 name，只取 id 與 count
+// 素材消耗：數量要是正整數
 export const CostSchema = z.array(
   z.object({ id: z.number().int(), count: z.number().int().positive() }),
 );

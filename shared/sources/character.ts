@@ -101,7 +101,7 @@ export const BEFORE_ENHANCEMENT: Record<
 };
 
 /**
- * genshin-db 與 Yatta 的 labels 已是加強後的版本，加強前後各自依索引挑出（鍵為「角色 ID:技能種類」）；
+ * Yatta 的 labels 已是加強後的版本，加強前後各自依索引挑出（鍵為「角色 ID:技能種類」）；
  * labels 數量與 length 不同時會停下，避免資料來源更新後對錯位置
  */
 export const ENHANCED_LABELS: Record<
@@ -124,7 +124,7 @@ export const ENHANCED_LABELS: Record<
 
 /**
  * 上限突破（90→95、95→100 級）的素材：所有角色（含奇偶）共用，只需要無主的命星；
- * genshin-db 與 Yatta 的突破資料只到 90 級，在此補上第 7、8 階
+ * Yatta 的突破資料只到 90 級，在此補上第 7、8 階
  */
 export const LEVEL_BREAK_COSTS = [
   { kind: "ascension" as const, stage: 7, materialId: 104300, count: 1 },

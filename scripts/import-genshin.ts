@@ -1,10 +1,8 @@
-// 從 genshin-db（主）與 Yatta API（輔）產生資料，補進資料庫中缺少的角色、武器、聖遺物
+// 從 Yatta API 產生資料（技能引言從 HoYoWiki 補），補進資料庫中缺少的角色、武器、聖遺物
 //
 // 執行方式與各指令的說明見 HELP（pnpm tsx --env-file=.env scripts/import-genshin.ts --help）
 //
-// 資料來源分工（與資料庫既有資料一致）：
-// - genshin-db：分類欄位、名稱與描述、突破與天賦素材、天賦倍率、衣裝、版本；武器與聖遺物幾乎全部
-// - Yatta：生日、數值與突破加成、天賦與命之座文字（genshin-db 會拿掉顏色標籤）、名詞說明、故事、語音、實裝時間
+// 轉換規則在 shared/sources/，後台的擷取也用同一套；武器、聖遺物沒有實裝時間，實裝版本預設是資料庫中最新的版本
 //
 // 需要手動補的部分（新角色才有，舊角色的 Yatta 文字本身就有）：
 // - 戰技、爆發描述最後的 <em>「…」</em> 引言（Yatta 從伊法開始沒有提供）：會用 hoyowikiQuotes 從 HoYoWiki 補上，
@@ -14,7 +12,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getTableName, inArray, sql, TransactionRollbackError } from "drizzle-orm";
-import gdb from "genshin-db";
 import { db, closeDb } from "./_db";
 import { versionDates } from "../server/admin/versionDates";
 import * as t from "../server/db/schema";
@@ -59,30 +56,27 @@ import {
   RefinementParamsSchema,
   WeaponStatsSchema,
 } from "../shared/sources/schemas";
-import { canonicalJson, emptyToNull, mapCode, required, slugify } from "../shared/sources/text";
-import {
-  cleanSources,
-  fetchYatta,
-  WEAPON_TYPE_MAP,
-  yattaMaterialOf,
-} from "../shared/sources/yatta";
+import { canonicalJson, required, slugify } from "../shared/sources/text";
+import { yattaArtifactOf, yattaArtifactStories } from "../shared/sources/artifact";
+import { yattaStory, yattaWeaponOf } from "../shared/sources/weapon";
+import { fetchYatta, yattaMaterialOf } from "../shared/sources/yatta";
 
 const LOCALE = "zh-TW" as const;
-const GDB_OPTIONS = { resultLanguage: gdb.Language.ChineseTraditional };
 const CACHE_DIR = path.resolve("node_modules/.cache/genshin-import");
 /** 圖片的下載位置：.cache/<R2 上的路徑>.webp，資料夾與 R2 相同（avatar-icon/、skill-icon/…） */
 const ASSET_DIR = path.resolve(".cache");
 
 /** --help 顯示的說明 */
-const HELP = `從 genshin-db（主）與 Yatta API（輔）產生資料，寫入 DATABASE_URL 指向的資料庫（本機，直連 Neon）
+const HELP = `從 Yatta API 產生資料，寫入 DATABASE_URL 指向的資料庫（本機，直連 Neon）
 
 用法：pnpm tsx --env-file=.env scripts/import-genshin.ts <指令> [參數]
 
 匯入新項目
-  --confirm=<endpoint> [--dry-run] [--only=characters,weapons,artifacts] [--slugs=a,b]
-    匯入 genshin-db 收錄、資料庫還沒有的角色、武器、聖遺物（已存在的完全不會被動到）
+  --confirm=<endpoint> [--dry-run] [--only=characters,weapons,artifacts] [--slugs=a,b] [--released-in=7.3]
+    匯入 Yatta 收錄、資料庫還沒有的角色、武器、聖遺物（已存在的完全不會被動到）
     - 用到但資料庫還沒有的素材會一併寫入；寫入成功後下載新內容中 R2 還沒有的圖片
     - --slugs 中已在資料庫或拼錯的 slug 會被忽略並列出；slug 由英文名稱產生
+    - 武器、聖遺物的實裝版本預設是資料庫中最新的版本，不對的話用 --released-in 指定
 
 同步會隨版本增加的內容
   --sync-voicelines | --sync-stories | --sync-lore | --sync-abilities | --sync-outfits [--slugs=a,b] [--refresh]
@@ -122,16 +116,16 @@ const HELP = `從 genshin-db（主）與 Yatta API（輔）產生資料，寫入
 
 注意
   - 所有資料先用 zod 驗證，任何一筆不合格就停下；寫入在單一交易內，任一步失敗整個回滾
-  - 來自 genshin-db 的內容（技能、衣裝等），要先 pnpm add -D genshin-db@latest 才會有新資料
+  - 角色、武器、聖遺物的列表每次都重新抓取；各項目的詳細資料有本機快取，既有項目要看新內容時加上 --refresh
   - 戰技、爆發描述最後的 <em>「…」</em> 引言：Yatta 沒有時（伊法之後的角色）會自動從 HoYoWiki 補上，
     wiki 也沒有的要手動補
   - glossary 的 linkTo* 別名：匯入與 --sync-abilities 會自動補上能唯一對應的，列為「不處理」的才要手動補`;
 
 /**
- * 精煉的覆寫：R1 的特效說明與 R2～R5 不同時，genshin-db 與 Yatta 的 r1.values 都會錯位
+ * 精煉的覆寫：R1 的特效說明與 R2～R5 不同、無法自動整理成模板時使用（模板改用 R2 的說明產生）
  * - r1：R1 的參數，對應說明的 {0}、{1}…
  * - r1Missing：R2～R5 才有的文字；說明中的這段換成新的佔位符，R1 為空字串
- * （星鋒劍的 R1 沒有「每與一種元素共鳴過…」，r1.values 為 ["16%","8","3","5"]，對應說明的 {0}、{1} 應為 16% 與 3）
+ * （星鋒劍的 R1 沒有「每與一種元素共鳴過…」，標色的數值也比其他階多兩個）
  */
 const REFINEMENT_OVERRIDES: Record<number, { r1: string[]; r1Missing?: string }> = {
   // 星鋒劍
@@ -141,6 +135,16 @@ const REFINEMENT_OVERRIDES: Record<number, { r1: string[]; r1Missing?: string }>
   },
 };
 
+/** 把 Yatta 武器 R1 的特效說明換成 R2 的，讓各階的標色文字數量一致（R1 的數值之後由 REFINEMENT_OVERRIDES 換回） */
+function withR2AsR1(y: any) {
+  const [key, affix] = Object.entries(y.affix as Record<string, { upgrade: Record<string, string> }>)[0]!;
+  const [r1, r2] = Object.keys(affix.upgrade);
+  return {
+    ...y,
+    affix: { [key]: { ...affix, upgrade: { ...affix.upgrade, [r1!]: affix.upgrade[r2!]! } } },
+  };
+}
+
 /** 一般情況下拿不到的特殊道具，不匯入（「一心傳」名刀：一心傳任務中途的半成品） */
 const EXCLUDED_WEAPON_IDS = new Set([11419, 11420, 11421]);
 
@@ -148,19 +152,6 @@ const EXCLUDED_WEAPON_IDS = new Set([11419, 11420, 11421]);
 
 /** 項目無法產生時丟出，主流程會略過並列出原因（與資料錯誤分開） */
 class SkipError extends Error {}
-
-/** 突破素材 ascend1～ascend6 → [stage, items] */
-const ascensionStagesOf = (costs: Record<string, unknown>) =>
-  Object.entries(costs).map(([key, items]) => {
-    const stage = Number(key.replace("ascend", ""));
-    if (!Number.isInteger(stage) || stage < 1 || stage > 6)
-      throw new Error(`未知的突破階段：${key}`);
-    // 星鋒劍的突破不需要素材，genshin-db 列為「摩拉 0」，拿掉數量為 0 的項目
-    return [
-      stage,
-      CostSchema.parse((items as { count: number }[]).filter((m) => m.count > 0)),
-    ] as const;
-  });
 
 const versionRow = (version: string) => {
   const m = /^(\d+)\.(\d+)$/.exec(version);
@@ -174,46 +165,71 @@ const versionRow = (version: string) => {
 let refreshYatta = false;
 const refreshed = new Set<string>();
 
-/** Yatta API，回應快取到本機；請求之間間隔 1 秒，避免造成對方負擔 */
+/** 排隊中的 Yatta 請求：同時呼叫時（例如聖遺物各部位的故事）也一個一個送出 */
+let yattaQueue: Promise<unknown> = Promise.resolve();
+
+/** 一次只送一個 Yatta 請求，每次間隔 1 秒，避免造成對方負擔；本機已有快取，所以一律避開 Cloudflare 的快取 */
+function yattaRequest(endpoint: string, lang: string): Promise<any> {
+  const run = yattaQueue.then(async () => {
+    const data = await fetchYatta(endpoint, lang, true);
+    await new Promise((r) => setTimeout(r, 1000));
+    return data;
+  });
+  yattaQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** Yatta API，回應快取到本機 */
 async function yatta(endpoint: string, lang = "cht"): Promise<any> {
   const key = lang === "cht" ? endpoint : `${lang}/${endpoint}`;
   const file = path.join(CACHE_DIR, `${key.replace(/\//g, "_")}.json`);
   if (!fs.existsSync(file) || (refreshYatta && !refreshed.has(key))) {
     refreshed.add(key);
-    const data = await fetchYatta(endpoint, lang);
+    const data = await yattaRequest(endpoint, lang);
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     fs.writeFileSync(file, JSON.stringify({ data }));
-    await new Promise((r) => setTimeout(r, 1000));
   }
   return JSON.parse(fs.readFileSync(file, "utf8")).data;
 }
 
-/** genshin-db 收錄的所有角色、武器、聖遺物（slug 與遊戲 ID），依 ID 排序 */
-function gdbTargets() {
-  const english = (query: (q: string, o: object) => unknown) =>
-    (
-      query("names", {
-        resultLanguage: gdb.Language.English,
-        matchCategories: true,
-        verboseCategories: true,
-      }) as {
-        id: number;
-        name: string;
-      }[]
-    ).sort((a, b) => a.id - b.id);
+/** Yatta 的列表（角色、武器、聖遺物）：不存本機快取，每次執行重新抓一次，才會有剛實裝的項目 */
+const yattaLists = new Map<string, Promise<any[]>>();
+function yattaList(endpoint: "avatar" | "weapon" | "reliquary") {
+  let list = yattaLists.get(endpoint);
+  if (!list) {
+    list = yattaRequest(endpoint, "cht").then((d) => Object.values(d.items));
+    yattaLists.set(endpoint, list);
+  }
+  return list;
+}
 
-  // 旅行者依 genshin-db 中有天賦的元素展開（aether-anemo、lumine-anemo…）
-  const travelerElements = t.element.enumValues.filter((e) => gdb.talents(`traveler${e}`));
-  const characters = english(gdb.characters).flatMap((c) => {
-    const variant = Object.entries(TRAVELER_IDS).find(([, id]) => id === c.id)?.[0];
-    return variant
-      ? travelerElements.map((e) => ({ slug: `${variant}-${e}`, id: c.id }))
-      : [{ slug: slugify(c.name), id: c.id }];
-  });
-  const weapons = english(gdb.weapons)
-    .filter((w) => !EXCLUDED_WEAPON_IDS.has(w.id))
-    .map((w) => ({ slug: slugify(w.name), id: w.id }));
-  const artifacts = english(gdb.artifacts).map((a) => ({ slug: slugify(a.name), id: a.id }));
+/** Yatta 收錄的所有角色、武器、聖遺物（slug 與遊戲 ID），依 ID 排序；slug 由英文名稱（route）產生 */
+async function yattaTargets() {
+  type Item = { id: number | string; route: string; isWeaponSkin?: boolean };
+  const byId = <T extends { id: number; slug: string }>(list: T[]) =>
+    list.sort((a, b) => a.id - b.id || a.slug.localeCompare(b.slug));
+
+  // 旅行者在 Yatta 依元素分開（10000005-anemo…）
+  const characters = byId(
+    ((await yattaList("avatar")) as Item[]).map((c) => {
+      const [gameId, element] = String(c.id).split("-");
+      const id = Number(gameId);
+      const variant = Object.entries(TRAVELER_IDS).find(([, v]) => v === id)?.[0];
+      return { slug: variant ? `${variant}-${element}` : slugify(c.route), id };
+    }),
+  );
+  const weapons = byId(
+    ((await yattaList("weapon")) as Item[])
+      // 武器外觀（例如「星鋒劍·源光」）不是獨立的武器
+      .filter((w) => !w.isWeaponSkin && !EXCLUDED_WEAPON_IDS.has(Number(w.id)))
+      .map((w) => ({ slug: slugify(w.route), id: Number(w.id) })),
+  );
+  const artifacts = byId(
+    ((await yattaList("reliquary")) as Item[]).map((a) => ({
+      slug: slugify(a.route),
+      id: Number(a.id),
+    })),
+  );
 
   for (const [label, list] of Object.entries({ characters, weapons, artifacts })) {
     const dup = list.filter((x, i) => list.findIndex((y) => y.slug === x.slug) !== i);
@@ -223,16 +239,6 @@ function gdbTargets() {
       );
   }
   return { characters, weapons, artifacts };
-}
-
-/** genshin-db 的全部資料，依遊戲 ID 建立索引 */
-function gdbIndex<T extends { id: number }>(query: (q: string, o: object) => unknown) {
-  const all = query("names", {
-    ...GDB_OPTIONS,
-    matchCategories: true,
-    verboseCategories: true,
-  }) as T[];
-  return new Map(all.map((x) => [x.id, x]));
 }
 
 /** HoYoWiki API（快取方式與 yatta 相同，--refresh 時重新抓取） */
@@ -302,74 +308,48 @@ function buildCharacterFactory() {
 // ---------- 武器 ----------
 
 function buildWeaponFactory() {
-  const gdbWeapons = gdbIndex<any>(gdb.weapons);
-
   return async function buildWeapon(slug: string, id: number) {
-    const w = gdbWeapons.get(id);
-    if (!w) throw new SkipError(`genshin-db 沒有 ID ${id}`);
     const y = await yatta(`weapon/${id}`);
-    const [attack, substat] = y.upgrade.prop as any[];
-    // 1～2 星武器沒有副詞條：substatType 為 null，stats 不帶 substat
-
-    // 精煉數值 r1.values[i]～r5.values[i] → [參數索引][精煉 1～5 階]
-    // 無法精煉的武器（降臨之劍、「一心傳」名刀等）只有 r1，其餘各階沿用前一階
-    const values: (string[] | undefined)[] = [w.r1, w.r2, w.r3, w.r4, w.r5].map((r) => r?.values);
-    if (REFINEMENT_OVERRIDES[id]) values[0] = REFINEMENT_OVERRIDES[id].r1;
-    for (let i = 1; i < 5; i++) values[i] ??= values[i - 1];
-    if (values[0] && values.some((v) => v!.length !== values[0]!.length))
-      throw new Error(
-        `${slug} 各階精煉的參數數量不同（${values.map((v) => v!.length).join("/")}），請在 REFINEMENT_OVERRIDES 指定 R1`,
-      );
-    const params = (values[0] ?? []).map((_, i) => values.map((v) => v![i]!));
-    let effectTemplate: string = w.effectTemplateRaw ?? "";
-    const missing = REFINEMENT_OVERRIDES[id]?.r1Missing;
-    if (missing) {
-      if (!effectTemplate.includes(missing))
-        throw new Error(`${slug} 的特效說明中找不到 REFINEMENT_OVERRIDES 的 r1Missing`);
-      effectTemplate = effectTemplate.replace(missing, `{${params.length}}`);
-      params.push(["", missing, missing, missing, missing]);
+    const typeCode = (await yattaList("weapon")).find((x) => Number(x.id) === id)?.type;
+    const storyId = (y.storyId as string[] | undefined)?.[0];
+    const story = storyId
+      ? yattaStory(await yatta(`readable/Weapon${storyId}`).catch(() => null))
+      : null;
+    const override = REFINEMENT_OVERRIDES[id];
+    const { notes, i18n, costs, images, ...w } = yattaWeaponOf({
+      y: override ? withR2AsR1(y) : y,
+      typeCode,
+      story,
+    });
+    if (notes.length) throw new Error(`${slug}：${notes.join("；")}`);
+    const effect = i18n["zh-TW"];
+    if (override) {
+      const params = w.refinementParams!;
+      if (override.r1.length !== params.length)
+        throw new Error(`${slug} 的 REFINEMENT_OVERRIDES r1 數量和說明的參數數量不同`);
+      override.r1.forEach((v, i) => (params[i]![0] = v));
+      if (override.r1Missing) {
+        if (!effect.effectDescription?.includes(override.r1Missing))
+          throw new Error(`${slug} 的特效說明中找不到 REFINEMENT_OVERRIDES 的 r1Missing`);
+        effect.effectDescription = effect.effectDescription.replace(
+          override.r1Missing,
+          `{${params.length}}`,
+        );
+        params.push(["", ...Array<string>(4).fill(override.r1Missing)]);
+      }
     }
-    const refinementParams = RefinementParamsSchema.parse(params);
-    const used = [...effectTemplate.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1]));
-    if (used.length && Math.max(...used) >= refinementParams.length)
-      throw new Error(
-        `${slug} 的特效用到 {${Math.max(...used)}}，但只有 ${refinementParams.length} 組精煉數值`,
-      );
-
+    CostSchema.parse(costs.map((m) => ({ id: m.materialId, count: m.count })));
     return {
       row: {
-        id,
+        ...w,
         slug,
-        weaponType: mapCode(WEAPON_TYPE_MAP, w.weaponType, "武器類型"),
-        rarity: w.rarity as number,
-        substatType: substat ? required(w.mainStatType, "substatType") : null,
-        stats: WeaponStatsSchema.parse({
-          base: { attack: w.baseAtkValue, ...(substat && { substat: substat.initValue }) },
-          curves: { attack: attack.type, ...(substat && { substat: substat.type }) },
-          promotions: (y.upgrade.promote as any[]).map((p) => ({
-            maxLevel: p.unlockMaxLevel,
-            attack: p.addProps?.FIGHT_PROP_BASE_ATTACK ?? 0,
-          })),
-        }),
-        refinementParams,
-        images: ImagesSchema.parse({
-          icon: w.images.filename_icon,
-          gacha: w.images.filename_gacha,
-        }),
-        releasedIn: required(w.version, "releasedIn"),
+        stats: WeaponStatsSchema.parse(w.stats),
+        refinementParams: RefinementParamsSchema.parse(w.refinementParams),
+        images: ImagesSchema.parse(images),
       },
-      i18n: {
-        locale: LOCALE,
-        name: required(w.name, "name"),
-        description: required(w.description, "description"),
-        effectName: emptyToNull(w.effectName),
-        effectDescription: emptyToNull(effectTemplate), // 保留 {0}、{1} 佔位符
-        story: emptyToNull(w.story),
-      },
-      costs: ascensionStagesOf(w.costs).flatMap(([stage, items]) =>
-        items.map((m) => ({ stage, materialId: m.id, count: m.count })),
-      ),
-      assets: weaponAssets({ icon: w.images.filename_icon, gacha: w.images.filename_gacha }),
+      i18n: { locale: LOCALE, ...effect },
+      costs,
+      assets: weaponAssets(images),
     };
   };
 }
@@ -377,39 +357,17 @@ function buildWeaponFactory() {
 // ---------- 聖遺物 ----------
 
 function buildArtifactFactory() {
-  const gdbArtifacts = gdbIndex<any>(gdb.artifacts);
-
   return async function buildArtifact(slug: string, id: number) {
-    const a = gdbArtifacts.get(id);
-    if (!a) throw new SkipError(`genshin-db 沒有 ID ${id}`);
-    const slots = t.artifactSlot.enumValues.filter((s) => a[s]);
-    if (!slots.length) throw new Error(`${slug} 沒有任何部件`);
-    const icons: string[] = slots.map((slot) => required(a.images[`filename_${slot}`], "icon"));
+    const y = await yatta(`reliquary/${id}`);
+    const a = yattaArtifactOf({ y, stories: await yattaArtifactStories(y, (e) => yatta(e)) });
     return {
-      assets: icons.map(relicAsset),
-      row: {
-        id,
-        slug,
-        minRarity: Math.min(...a.rarityList),
-        maxRarity: Math.max(...a.rarityList),
-        releasedIn: required(a.version, "releasedIn"),
-      },
-      i18n: {
-        locale: LOCALE,
-        name: required(a.name, "name"),
-        bonus1pc: emptyToNull(a.effect1Pc),
-        bonus2pc: emptyToNull(a.effect2Pc),
-        bonus4pc: emptyToNull(a.effect4Pc),
-      },
-      pieces: slots.map((slot, i) => ({
-        slot,
-        icon: icons[i]!,
-        i18n: {
-          locale: LOCALE,
-          name: required(a[slot].name, "name"),
-          description: emptyToNull(a[slot].description),
-          story: emptyToNull(a[slot].story),
-        },
+      assets: a.pieces.map((p) => relicAsset(p.icon)),
+      row: { id, slug, minRarity: a.minRarity, maxRarity: a.maxRarity },
+      i18n: { locale: LOCALE, ...a.i18n["zh-TW"] },
+      pieces: a.pieces.map((p) => ({
+        slot: p.slot,
+        icon: p.icon,
+        i18n: { locale: LOCALE, ...p.i18n["zh-TW"] },
       })),
     };
   };
@@ -418,55 +376,11 @@ function buildArtifactFactory() {
 // ---------- 素材 ----------
 
 /** 素材（只補資料庫缺少的）；格式與既有資料一致：zh-TW 有完整內容，en 只有名稱 */
-function buildMaterial() {
-  // 與 gdbIndex 相同，透過寬鬆的函式型別呼叫，避開 genshin-db 對 "names" 查詢的回傳型別
-  const all = (language: gdb.Language) =>
-    (gdb.materials as (q: string, o: object) => unknown)("names", {
-      matchCategories: true,
-      verboseCategories: true,
-      resultLanguage: language,
-    }) as any[];
-  const cht = new Map(all(gdb.Language.ChineseTraditional).map((m) => [m.id as number, m]));
-  const english = new Map(all(gdb.Language.English).map((m) => [m.id as number, m.name as string]));
-
-  return async (id: number) => {
-    const m = cht.get(id);
-    if (!m) return yattaMaterial(id);
-    return {
-      row: {
-        id,
-        category: required(m.category, `素材 ${id} 的 category`),
-        rarity: (m.rarity as number | undefined) ?? 1, // genshin-db 沒有稀有度的，既有資料皆為 1
-        icon: required(m.images?.filename_icon, `素材 ${id} 的 icon`),
-      },
-      i18n: [
-        {
-          materialId: id,
-          locale: LOCALE,
-          name: required(m.name, `素材 ${id} 的 name`),
-          typeText: emptyToNull(m.typeText),
-          description: emptyToNull(m.description),
-          sources: cleanSources((m.sources ?? null) as string[] | null),
-        },
-        {
-          materialId: id,
-          locale: "en" as const,
-          name: required(english.get(id), `素材 ${id} 的英文名稱`),
-        },
-      ],
-    };
-  };
-}
-
-/**
- * genshin-db 還沒收錄的素材（剛實裝的區域特產、週本素材）改由 Yatta 產生，格式與 genshin-db 的相同：
- * 已用金蕨、游離者的裂甲驗證說明一致；sources 拿掉 genshin-db 沒有的「塵歌壺種植」
- */
-async function yattaMaterial(id: number) {
+async function buildMaterial(id: number) {
   const m = yattaMaterialOf(id, await yatta(`material/${id}`));
   const en = await yatta(`material/${id}`, "en");
   if (!m.category)
-    throw new Error(`genshin-db 沒有素材 ${id}，Yatta 的類型「${m.typeText}」沒有對應的 category`);
+    throw new Error(`素材 ${id}：Yatta 的類型「${m.typeText}」沒有對應的 category`);
   return {
     row: { id, category: m.category, rarity: m.rarity, icon: m.icon },
     i18n: [
@@ -484,8 +398,6 @@ async function yattaMaterial(id: number) {
 }
 
 type BuiltCharacter = Awaited<ReturnType<ReturnType<typeof buildCharacterFactory>>>;
-type BuiltWeapon = Awaited<ReturnType<ReturnType<typeof buildWeaponFactory>>>;
-type BuiltArtifact = Awaited<ReturnType<ReturnType<typeof buildArtifactFactory>>>;
 
 // ---------- 比對（--compare） ----------
 
@@ -902,7 +814,7 @@ function syncLore(opts: SyncOptions, build: Builders) {
   );
 }
 
-/** 衣裝：genshin-db 有、角色還沒有的衣裝（衣裝本身已存在時不覆寫） */
+/** 衣裝：Yatta 有、角色還沒有的衣裝（衣裝本身已存在時不覆寫） */
 function syncOutfits(opts: SyncOptions, build: Builders) {
   type Outfit = BuiltCharacter["outfits"][number] & { assets: ImageAsset[] };
   return runSync<Outfit[]>(
@@ -1545,11 +1457,10 @@ async function fillMissing(
         ).map((m) => m.id),
       )
     : new Set<number>();
-  const material = buildMaterial();
-  const materials: Awaited<ReturnType<typeof material>>[] = [];
+  const materials: Awaited<ReturnType<typeof buildMaterial>>[] = [];
   // 依序產生：Yatta 的請求之間有間隔
   for (const id of [...materialIds].filter((id) => !knownMaterials.has(id)))
-    materials.push(await material(id));
+    materials.push(await buildMaterial(id));
 
   const changed = plans.filter((p) => p.updates.length || p.inserts.length);
   console.log(`檢查 ${total} 筆，需要補的 ${changed.length} 筆：`);
@@ -1744,15 +1655,22 @@ async function main() {
   const pick = <T extends { slug: string }>(items: T[], have: Set<string>) =>
     items.filter((x) => !have.has(x.slug) && (!slugFilter || slugFilter.includes(x.slug)));
 
-  const all = gdbTargets();
+  const all = await yattaTargets();
   const targets = {
     characters: only.has("characters") ? pick(all.characters, await existing("characters")) : [],
     weapons: only.has("weapons") ? pick(all.weapons, await existing("weapons")) : [],
     artifacts: only.has("artifacts") ? pick(all.artifacts, await existing("artifact_sets")) : [],
   };
+  // Yatta 沒有武器、聖遺物的實裝時間：預設是資料庫中最新的版本
+  const [latest] = await rows(
+    sql`select version from game_versions order by major desc, minor desc limit 1`,
+  );
+  const releasedIn = arg("released-in") ?? (latest?.version as string);
   console.log(
     `目標：角色 ${targets.characters.length}、武器 ${targets.weapons.length}、聖遺物 ${targets.artifacts.length}`,
   );
+  if (targets.weapons.length || targets.artifacts.length)
+    console.log(`  武器、聖遺物的實裝版本：${releasedIn}（不對的話用 --released-in 指定）`);
   for (const [name, items] of Object.entries(targets))
     if (items.length) console.log(`  ${name.padEnd(10)} ${items.map((x) => x.slug).join(", ")}`);
   // 指定了但沒有成為目標的 slug（已在資料庫、拼錯或被 --only 排除）
@@ -1784,11 +1702,12 @@ async function main() {
     return out;
   }
   const characters: BuiltCharacter[] = await buildAll(targets.characters, build.character);
-  const weapons: BuiltWeapon[] = await buildAll(targets.weapons, build.weapon);
-  const artifacts: BuiltArtifact[] = await buildAll(targets.artifacts, build.artifact);
+  const withVersion = <T extends { row: object }>(x: T) => ({ ...x, row: { ...x.row, releasedIn } });
+  const weapons = (await buildAll(targets.weapons, build.weapon)).map(withVersion);
+  const artifacts = (await buildAll(targets.artifacts, build.artifact)).map(withVersion);
   if (skipped.length) console.log(`略過 ${skipped.length} 筆：\n  ${skipped.join("\n  ")}`);
 
-  // 素材：資料庫沒有的，從 genshin-db 補上
+  // 素材：資料庫沒有的，從 Yatta 補上
   const materialIds = [
     ...new Set(
       [...characters.flatMap((c) => c.costs), ...weapons.flatMap((w) => w.costs)].map(
@@ -1806,11 +1725,10 @@ async function main() {
         ).map((m) => m.id),
       )
     : new Set<number>();
-  const material = buildMaterial();
-  const materials: Awaited<ReturnType<typeof material>>[] = [];
+  const materials: Awaited<ReturnType<typeof buildMaterial>>[] = [];
   // 依序產生：Yatta 的請求之間有間隔
   for (const id of materialIds.filter((id) => !knownMaterials.has(id)))
-    materials.push(await material(id));
+    materials.push(await buildMaterial(id));
 
   // glossary 的 linkTo* 別名：補上前端對不到的 {LINK} 關鍵字
   const aliasLines: string[] = [];

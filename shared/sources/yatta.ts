@@ -1,9 +1,13 @@
 import { StorySchema, VoicelineSchema } from "./schemas";
 import { emptyToNull, required, yattaText } from "./text";
 
-/** Yatta API 的 data；腳本另外包一層本機快取 */
-export async function fetchYatta(endpoint: string, lang = "cht"): Promise<any> {
-  const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}`);
+/**
+ * Yatta API 的 data；腳本另外包一層本機快取。
+ * fresh：加上查詢參數避開 Cloudflare 的快取（快取可能停在好幾天前，列表會缺剛實裝的項目）
+ */
+export async function fetchYatta(endpoint: string, lang = "cht", fresh = false): Promise<any> {
+  const query = fresh ? `?t=${Date.now()}` : "";
+  const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}${query}`);
   if (!res.ok)
     throw new Error(
       `Yatta ${lang === "cht" ? endpoint : `${lang}/${endpoint}`}：HTTP ${res.status}`,
@@ -92,13 +96,27 @@ export function cleanSources(sources: string[] | null) {
   return kept.length ? kept : null;
 }
 
-/** Yatta 素材的 type → genshin-db 的 category；其他類型遇到時再確認對應 */
+/** Yatta 素材的 type → 資料庫的 category（依既有資料整理，每種 type 都只對應一種）；區域特產另外處理 */
+const MATERIAL_CATEGORY_MAP: Record<string, string> = {
+  素材: "EXCHANGE",
+  角色培養素材: "AVATAR_MATERIAL",
+  角色與武器培養素材: "AVATAR_MATERIAL",
+  角色突破素材: "AVATAR_MATERIAL",
+  角色天賦素材: "AVATAR_MATERIAL",
+  武器突破素材: "AVATAR_MATERIAL",
+  角色經驗素材: "EXP_FRUIT",
+  稀有貨幣: "ADSORBATE",
+  通用貨幣: "ADSORBATE",
+  消耗品: "CONSUME",
+  祈願道具: "CONSUME",
+  限定祈願道具: "CONSUME",
+  普通兌換券: "CONSUME",
+  高級兌換券: "CONSUME",
+};
+
+/** Yatta 素材的 type → 資料庫的 category；其他類型遇到時再確認對應 */
 export const yattaMaterialCategory = (type: string) =>
-  type.endsWith("區域特產")
-    ? "EXCHANGE"
-    : type === "角色培養素材" || type === "角色與武器培養素材"
-      ? "AVATAR_MATERIAL"
-      : undefined;
+  type.endsWith("區域特產") ? "EXCHANGE" : MATERIAL_CATEGORY_MAP[type];
 
 /** 名詞說明（名稱 → 說明）：{PARAM#P1312101|3S1} 依 params 代入數值；結尾的 :I 表示以整數顯示（{PARAM#P1402201|3S1:I}） */
 export function yattaRelatedEffects(slug: string, y: any): [string, string][] {
@@ -120,8 +138,9 @@ export function yattaRelatedEffects(slug: string, y: any): [string, string][] {
 }
 
 /**
- * Yatta 的素材（/material/:id 的 data），格式與 genshin-db 的相同：已用金蕨、游離者的裂甲驗證說明一致；
- * sources 拿掉 genshin-db 沒有的「塵歌壺種植」。category 對應不到時為 undefined
+ * Yatta 的素材（/material/:id 的 data），格式與資料庫既有的相同（2026-12-21 比對過全部 547 個素材，
+ * 只有 sources 不同：Yatta 另外列出掉落的秘境）；sources 拿掉「塵歌壺種植」。
+ * category 對應不到時為 undefined
  */
 export function yattaMaterialOf(id: number, y: any) {
   const sources = cleanSources(
@@ -134,7 +153,8 @@ export function yattaMaterialOf(id: number, y: any) {
     icon: required(y.icon, `素材 ${id} 的 icon`),
     name: required(y.name, `素材 ${id} 的 name`),
     typeText: emptyToNull(y.type),
-    description: yattaText(y.description),
+    // 含性別文字（{F#妳}{M#你}）的說明開頭有 #，既有資料沒有
+    description: yattaText(y.description)?.replace(/^#/, "") ?? null,
     sources: sources?.length ? sources : null,
   };
 }
