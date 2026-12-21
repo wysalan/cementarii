@@ -139,13 +139,11 @@ export function yattaRelatedEffects(slug: string, y: any): [string, string][] {
 
 /**
  * Yatta 的素材（/material/:id 的 data），格式與資料庫既有的相同（2026-12-21 比對過全部 547 個素材，
- * 只有 sources 不同：Yatta 另外列出掉落的秘境）；sources 拿掉「塵歌壺種植」。
+ * 只有 sources 不同：Yatta 另外列出掉落的秘境）。
  * category 對應不到時為 undefined
  */
 export function yattaMaterialOf(id: number, y: any) {
-  const sources = cleanSources(
-    ((y.source ?? []) as { name: string }[]).map((s) => s.name).filter((s) => s !== "塵歌壺種植"),
-  );
+  const sources = cleanSources(((y.source ?? []) as { name: string }[]).map((s) => s.name));
   return {
     id,
     category: yattaMaterialCategory(y.type),
