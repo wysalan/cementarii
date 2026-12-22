@@ -44,6 +44,7 @@ const add = () => voicelines.value.push({ type: "friendship", title: "", text: "
             variant="subtle"
           />
           <span class="font-medium flex-1 min-w-0 truncate">{{ v.title || "（未命名）" }}</span>
+          <AdminSourceTag name="語音" :label="v.title" :item="v" />
           <AdminMoveButtons v-model="voicelines" :index="i" />
         </summary>
         <div class="flex flex-col gap-3 p-3 pt-0">

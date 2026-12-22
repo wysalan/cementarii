@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { diffDetailed } from "#shared/admin/diff";
-import type { SourceCandidate } from "#shared/sources/adapters";
 import {
   applySuggestions,
   type FieldSuggestion,
@@ -9,16 +8,16 @@ import {
 } from "#shared/sources/suggest";
 
 /**
- * 從 Yatta 擷取（武器、聖遺物）：逐欄列出與目前資料不同的地方，挑選後填入表單（不會直接儲存）。
+ * 從 Yatta 擷取（武器、聖遺物、素材）：逐欄列出與目前資料不同的地方，挑選後填入表單（不會直接儲存）。
  * 新增時先以名稱搜尋候選，選好後整份填入
  */
 type Draft = {
   id: number;
-  slug: string;
-  sourceRefs: { yatta?: number | string; hoyowiki?: string };
+  slug?: string;
+  i18n: { "zh-TW": { name: string } };
 };
 const props = defineProps<{
-  entity: "weapons" | "artifacts";
+  entity: "weapons" | "artifacts" | "materials";
   noun: string;
   state: Draft;
   isNew: boolean;
@@ -63,7 +62,7 @@ const open = ref(false);
 const notes = ref<string[]>([]);
 const fields = shallowRef<FieldSuggestion[]>([]);
 const picks = ref<Record<string, SourceId | undefined>>({});
-const yattaId = ref<number>();
+const review = useSourceReview();
 
 /** 擷取 Yatta 並與目前的資料比對；回傳擷取到的資料（失敗時為 undefined） */
 async function fetchAndPlan(ref: string) {
@@ -78,36 +77,17 @@ async function fetchAndPlan(ref: string) {
       return;
     }
     notes.value = r.notes;
-    yattaId.value = Number(ref);
     fields.value = suggestFields(
       JSON.parse(JSON.stringify(props.state)),
       { yatta: r.draft },
       () => ["yatta"],
-    ).filter((f) => !SKIPPED.has(f.path.split(".")[0]!));
+    ).filter((f) => (props.isNew || f.path !== "id") && !SKIPPED.has(f.path.split(".")[0]!));
     picks.value = Object.fromEntries(fields.value.map((f) => [f.path, f.pick]));
     return r.draft;
   } catch (e) {
     const err = apiError(e);
     if (err.status !== undefined && err.status !== 403)
       toast.add({ color: "error", title: "擷取失敗", description: err.message });
-  }
-}
-
-async function run() {
-  if (props.isNew) {
-    searchOpen.value = true;
-    return;
-  }
-  const ref = String(props.state.sourceRefs.yatta ?? props.state.id ?? "");
-  if (!ref || ref === "0") {
-    toast.add({ color: "error", title: "先填遊戲 ID 才能擷取" });
-    return;
-  }
-  loading.value = true;
-  try {
-    if (await fetchAndPlan(ref)) open.value = true;
-  } finally {
-    loading.value = false;
   }
 }
 
@@ -129,16 +109,13 @@ const optionsOf = (f: FieldSuggestion) => [
 const pick = (path: string, v: unknown) =>
   (picks.value[path] = v === KEEP ? undefined : (v as SourceId));
 
-const refsChanged = computed(() => props.state.sourceRefs.yatta !== yattaId.value);
-
 function next() {
-  const n = applySuggestions(
+  review.record(fields.value);
+  return applySuggestions(
     JSON.parse(JSON.stringify(props.state)) as Draft,
     fields.value,
     picks.value,
   );
-  n.sourceRefs = { ...n.sourceRefs, yatta: yattaId.value };
-  return n;
 }
 
 function apply() {
@@ -147,45 +124,26 @@ function apply() {
   toast.add({ title: "已填入表單", description: "確認後按「儲存」才會寫入。" });
 }
 
-// 新增：以名稱搜尋 Yatta 的候選，選好後整份填入
 const searchOpen = ref(false);
-const query = ref("");
-const searching = ref(false);
-const candidates = ref<SourceCandidate[]>([]);
-const picked = ref<string>();
-
-async function search() {
-  if (!query.value.trim()) return;
-  searching.value = true;
-  try {
-    const res = await adminFetch<Record<string, { ok: boolean; items?: SourceCandidate[] }>>(
-      "sources/search",
-      { query: { entity: props.entity, q: query.value.trim() } },
-    );
-    candidates.value = res.yatta?.items ?? [];
-    picked.value = candidates.value.length === 1 ? candidates.value[0]!.ref : undefined;
-  } catch (e) {
-    const err = apiError(e);
-    if (err.status !== undefined && err.status !== 403)
-      toast.add({ color: "error", title: "搜尋失敗", description: err.message });
-  } finally {
-    searching.value = false;
-  }
-}
-
-async function fillNew() {
-  if (!picked.value) return;
+async function fetchSelected(id: string) {
   loading.value = true;
   try {
-    const draft = await fetchAndPlan(picked.value);
+    const draft = await fetchAndPlan(id);
     if (!draft) return;
+    searchOpen.value = false;
+    if (!props.isNew) {
+      open.value = true;
+      return;
+    }
     const n = next();
     if (!n.slug && typeof draft.slug === "string") n.slug = draft.slug;
     emit("apply", n);
-    searchOpen.value = false;
     toast.add({
       title: "已填入表單",
-      description: `Yatta 沒有${props.noun}的實裝版本，請確認「實裝版本」後再儲存。`,
+      description:
+        props.entity === "materials"
+          ? "請確認素材分類與圖示後再儲存。"
+          : `Yatta 沒有${props.noun}的實裝版本，請確認「實裝版本」後再儲存。`,
     });
     for (const note of notes.value)
       toast.add({ color: "warning", title: "需要手動處理", description: note, duration: 0 });
@@ -204,53 +162,20 @@ const sameAsSource = computed(() => !fields.value.length);
     aria-label="從來源擷取"
     :loading="loading"
     :ui="{ label: 'hidden sm:inline' }"
-    @click="run"
+    @click="searchOpen = true"
   />
 
-  <UModal v-model:open="searchOpen" :title="`從 Yatta 建立${noun}`">
-    <template #body>
-      <div class="flex flex-col gap-4">
-        <form class="flex gap-2" @submit.prevent="search">
-          <UInput
-            v-model="query"
-            icon="i-lucide-search"
-            :placeholder="`${noun}名稱或遊戲 ID`"
-            class="flex-1"
-            autofocus
-          />
-          <UButton type="submit" label="搜尋" :loading="searching" />
-        </form>
-        <p v-if="!candidates.length" class="text-sm text-muted">沒有候選</p>
-        <div class="flex flex-col gap-1">
-          <button
-            v-for="c in candidates"
-            :key="c.ref"
-            type="button"
-            class="flex items-center gap-3 rounded-md p-2 text-start hover:bg-elevated"
-            :class="picked === c.ref ? 'bg-primary/10 ring-1 ring-primary' : ''"
-            @click="picked = c.ref"
-          >
-            <img v-if="c.icon" :src="iconUrl(c.icon)" alt="" class="size-10 bg-elevated rounded" />
-            <span class="flex-1">{{ c.name }}</span>
-            <span class="text-xs text-muted">{{ c.note ?? c.ref }}</span>
-          </button>
-        </div>
-      </div>
-    </template>
-    <template #footer>
-      <div class="flex justify-end gap-2 w-full">
-        <UButton label="取消" @click="searchOpen = false" />
-        <UButton
-          label="擷取並填入"
-          color="primary"
-          variant="solid"
-          :loading="loading"
-          :disabled="!picked"
-          @click="fillNew"
-        />
-      </div>
-    </template>
-  </UModal>
+  <AdminSourcePicker
+    v-model:open="searchOpen"
+    :entity="entity"
+    :noun="noun"
+    :name="state.i18n['zh-TW'].name"
+    :game-id="state.id"
+    :icon-url="iconUrl"
+    :is-new="isNew"
+    :loading="loading"
+    @pick="fetchSelected"
+  />
 
   <USlideover
     v-model:open="open"
@@ -269,9 +194,7 @@ const sameAsSource = computed(() => !fields.value.length);
           title="需要手動處理"
           :description="n"
         />
-        <p v-if="sameAsSource" class="text-sm text-muted">
-          和來源一致，沒有需要更新的內容{{ refsChanged ? "；套用會記下來源 ID" : "" }}。
-        </p>
+        <p v-if="sameAsSource" class="text-sm text-muted">和來源一致，沒有需要更新的內容。</p>
         <section v-for="g in groups" :key="g.value" class="flex flex-col gap-3">
           <h3 class="font-semibold">{{ g.label }}</h3>
           <div
@@ -316,7 +239,7 @@ const sameAsSource = computed(() => !fields.value.length);
           label="填入表單"
           color="primary"
           variant="solid"
-          :disabled="sameAsSource && !refsChanged"
+          :disabled="sameAsSource"
           @click="apply"
         />
       </div>

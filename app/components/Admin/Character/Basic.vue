@@ -50,23 +50,23 @@ const VOICE_ACTORS = [
 
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="slug" name="slug" help="前台網址用，建立後不能修改" required>
+    <AdminSourceField label="slug" name="slug" help="前台網址用，建立後不能修改" required>
       <UInput v-model="state.slug" :disabled="!isNew" class="w-full" />
-    </UFormField>
-    <UFormField label="遊戲 ID" name="gameId" required>
+    </AdminSourceField>
+    <AdminSourceField label="遊戲 ID" name="gameId" required>
       <UInput v-model.number="state.gameId" type="number" class="w-full" />
-    </UFormField>
-    <UFormField label="名稱" name="i18n.zh-TW.name" required>
+    </AdminSourceField>
+    <AdminSourceField label="名稱" name="i18n.zh-TW.name" required>
       <UInput v-model="text.name" class="w-full" />
-    </UFormField>
-    <UFormField label="稱號" name="i18n.zh-TW.title">
+    </AdminSourceField>
+    <AdminSourceField label="稱號" name="i18n.zh-TW.title">
       <UInput
         :model-value="text.title ?? ''"
         class="w-full"
         @update:model-value="(v) => (text.title = nullable(v))"
       />
-    </UFormField>
-    <UFormField label="元素" name="element">
+    </AdminSourceField>
+    <AdminSourceField label="元素" name="element">
       <USelect
         :model-value="state.element ?? NONE"
         :items="elementItems"
@@ -75,41 +75,41 @@ const VOICE_ACTORS = [
           (v) => (state.element = v === NONE ? null : (v as CharacterDraft['element']))
         "
       />
-    </UFormField>
-    <UFormField label="武器" name="weaponType" required>
+    </AdminSourceField>
+    <AdminSourceField label="武器" name="weaponType" required>
       <USelect v-model="state.weaponType" :items="weaponItems" class="w-full" />
-    </UFormField>
-    <UFormField label="稀有度" name="rarity" required>
+    </AdminSourceField>
+    <AdminSourceField label="稀有度" name="rarity" required>
       <USelect v-model="state.rarity" :items="rarityItems" class="w-full" />
-    </UFormField>
-    <UFormField label="體型" name="bodyType" required>
+    </AdminSourceField>
+    <AdminSourceField label="體型" name="bodyType" required>
       <USelect v-model="state.bodyType" :items="bodyItems" class="w-full" />
-    </UFormField>
-    <UFormField label="所屬代碼" name="association" help="例如 ASSOC_LIYUE" required>
+    </AdminSourceField>
+    <AdminSourceField label="所屬代碼" name="association" help="例如 ASSOC_LIYUE" required>
       <UInput v-model="state.association" class="w-full" />
-    </UFormField>
-    <UFormField label="地區" name="i18n.zh-TW.region">
+    </AdminSourceField>
+    <AdminSourceField label="地區" name="i18n.zh-TW.region">
       <UInput
         :model-value="text.region ?? ''"
         class="w-full"
         @update:model-value="(v) => (text.region = nullable(v))"
       />
-    </UFormField>
-    <UFormField label="所屬" name="i18n.zh-TW.affiliation">
+    </AdminSourceField>
+    <AdminSourceField label="所屬" name="i18n.zh-TW.affiliation">
       <UInput
         :model-value="text.affiliation ?? ''"
         class="w-full"
         @update:model-value="(v) => (text.affiliation = nullable(v))"
       />
-    </UFormField>
-    <UFormField label="命之座" name="i18n.zh-TW.constellationName">
+    </AdminSourceField>
+    <AdminSourceField label="命之座" name="i18n.zh-TW.constellationName">
       <UInput
         :model-value="text.constellationName ?? ''"
         class="w-full"
         @update:model-value="(v) => (text.constellationName = nullable(v))"
       />
-    </UFormField>
-    <UFormField label="生日" name="birthMonth">
+    </AdminSourceField>
+    <AdminSourceField label="生日" name="birthMonth">
       <div class="flex items-center gap-2">
         <UInput
           :model-value="String(state.birthMonth ?? '')"
@@ -128,29 +128,29 @@ const VOICE_ACTORS = [
         />
         <span>日</span>
       </div>
-    </UFormField>
-    <UFormField label="實裝版本" name="releasedIn" required>
+    </AdminSourceField>
+    <AdminSourceField label="實裝版本" name="releasedIn" required>
       <AdminVersionSelect v-model="state.releasedIn" :versions="versions" />
-    </UFormField>
-    <UFormField label="實裝時間（UTC+8）" name="releasedAt">
+    </AdminSourceField>
+    <AdminSourceField label="實裝時間（UTC+8）" name="releasedAt">
       <UInput v-model="releasedAtInput" type="datetime-local" class="w-full" />
-    </UFormField>
-    <UFormField label="角色加強版本" name="enhancedIn">
+    </AdminSourceField>
+    <AdminSourceField label="角色加強版本" name="enhancedIn">
       <AdminVersionSelect
         :model-value="state.enhancedIn ?? NONE"
         :versions="versions"
         empty-label="無"
         @update:model-value="(v) => (state.enhancedIn = v === NONE ? null : String(v))"
       />
-    </UFormField>
+    </AdminSourceField>
   </div>
 
-  <UFormField label="簡介" name="i18n.zh-TW.description" required>
+  <AdminSourceField label="簡介" name="i18n.zh-TW.description" required>
     <UTextarea v-model="text.description" autoresize :rows="2" class="w-full" />
-  </UFormField>
+  </AdminSourceField>
 
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="頭像" name="images.icon" required>
+    <AdminSourceField label="頭像" name="images.icon" required>
       <div class="flex items-center gap-2">
         <AdminAsset
           v-if="state.images.icon"
@@ -159,8 +159,8 @@ const VOICE_ACTORS = [
         />
         <UInput v-model="state.images.icon" class="w-full" />
       </div>
-    </UFormField>
-    <UFormField label="立繪" name="images.gacha" required>
+    </AdminSourceField>
+    <AdminSourceField label="立繪" name="images.gacha" required>
       <div class="flex items-center gap-2">
         <AdminAsset
           v-if="state.images.gacha"
@@ -169,10 +169,10 @@ const VOICE_ACTORS = [
         />
         <UInput v-model="state.images.gacha" class="w-full" />
       </div>
-    </UFormField>
+    </AdminSourceField>
   </div>
 
-  <UFormField label="聲優" name="i18n.zh-TW.voiceActors">
+  <AdminSourceField label="聲優" name="i18n.zh-TW.voiceActors">
     <div class="flex flex-col gap-2">
       <UCheckbox
         label="沒有聲優資料"
@@ -194,22 +194,15 @@ const VOICE_ACTORS = [
         </UInput>
       </div>
     </div>
-  </UFormField>
+  </AdminSourceField>
 
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="Yatta ID" name="sourceRefs.yatta">
-      <UInput
-        :model-value="String(state.sourceRefs.yatta ?? '')"
-        class="w-full"
-        @update:model-value="(v) => (state.sourceRefs.yatta = String(v).trim() || undefined)"
-      />
-    </UFormField>
-    <UFormField label="HoYoWiki ID" name="sourceRefs.hoyowiki">
+    <AdminSourceField label="HoYoWiki ID" name="sourceRefs.hoyowiki">
       <UInput
         :model-value="state.sourceRefs.hoyowiki ?? ''"
         class="w-full"
         @update:model-value="(v) => (state.sourceRefs.hoyowiki = String(v).trim() || undefined)"
       />
-    </UFormField>
+    </AdminSourceField>
   </div>
 </template>

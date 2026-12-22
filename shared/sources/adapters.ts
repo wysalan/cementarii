@@ -205,7 +205,7 @@ export const yattaAdapter: SourceAdapter = {
           : {}),
         rarity: m.rarity,
         icon: m.icon,
-        sourceRefs: { yatta: id },
+        sourceRefs: {},
         i18n: {
           "zh-TW": {
             name: m.name,

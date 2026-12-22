@@ -58,6 +58,7 @@ const loadAll = () =>
 
 <template>
   <div class="flex flex-col gap-6">
+    <AdminSourceTag name="costs" label="素材消耗" class="self-start" />
     <section
       v-if="missing.length"
       class="rounded-lg border border-warning/50 bg-warning/5 p-3 flex flex-col gap-3"

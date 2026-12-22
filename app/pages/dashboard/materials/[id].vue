@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
+import { itemAsset } from "#shared/sources/assets";
+import { LUNARIS_URL } from "#shared/sources/images";
 import { MATERIAL_CATEGORIES, materialDraft, type MaterialDraft } from "#shared/admin/schemas";
 
 definePageMeta({ layout: "admin" });
@@ -16,6 +17,16 @@ const empty = (): MaterialDraft => ({
   i18n: { "zh-TW": { name: "", typeText: null, description: null, sources: null } },
 });
 
+const labels: Record<string, string> = {
+  id: "ID",
+  category: "分類",
+  rarity: "稀有度",
+  icon: "圖示",
+  "i18n.zh-TW.name": "名稱",
+  "i18n.zh-TW.typeText": "類型文字",
+  "i18n.zh-TW.description": "說明",
+  "i18n.zh-TW.sources": "取得方式",
+};
 const categoryItems = Object.entries(MATERIAL_CATEGORIES).map(([value, label]) => ({
   label,
   value,
@@ -36,41 +47,53 @@ const nullable = (v: string) => (v.trim() ? v : null);
     :empty="empty"
     :id-of="(m) => m.id"
   >
+    <template #actions="{ state, isNew }">
+      <AdminSourceFetch
+        entity="materials"
+        noun="素材"
+        :state="state"
+        :is-new="isNew"
+        :sections="[{ label: '素材', value: 'edit' }]"
+        :section-of="() => 'edit'"
+        :label-of="(path) => labels[path] ?? path"
+        :icon-url="(icon) => `${LUNARIS_URL}/items/${icon}.webp`"
+        @apply="(next) => Object.assign(state, next)"
+      />
+    </template>
     <template #default="{ state, isNew }">
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField label="ID" name="id" help="遊戲內部的道具 ID，建立後不能修改" required>
+        <AdminSourceField label="ID" name="id" help="遊戲內部的道具 ID，建立後不能修改" required>
           <UInput v-model.number="state.id" type="number" :disabled="!isNew" class="w-full" />
-        </UFormField>
-        <UFormField label="名稱" name="i18n.zh-TW.name" required>
+        </AdminSourceField>
+        <AdminSourceField label="名稱" name="i18n.zh-TW.name" required>
           <UInput v-model="state.i18n['zh-TW'].name" class="w-full" />
-        </UFormField>
-        <UFormField label="分類" name="category" required>
+        </AdminSourceField>
+        <AdminSourceField label="分類" name="category" required>
           <USelect v-model="state.category" :items="categoryItems" class="w-full" />
-        </UFormField>
-        <UFormField label="稀有度" name="rarity" required>
+        </AdminSourceField>
+        <AdminSourceField label="稀有度" name="rarity" required>
           <USelect v-model="state.rarity" :items="rarityItems" class="w-full" />
-        </UFormField>
-        <UFormField label="類型文字" name="i18n.zh-TW.typeText" help="例如「角色天賦素材」">
+        </AdminSourceField>
+        <AdminSourceField label="類型文字" name="i18n.zh-TW.typeText" help="例如「角色天賦素材」">
           <UInput
             :model-value="state.i18n['zh-TW'].typeText ?? ''"
             class="w-full"
             @update:model-value="(v) => (state.i18n['zh-TW'].typeText = nullable(String(v)))"
           />
-        </UFormField>
-        <UFormField label="圖示" name="icon" required>
+        </AdminSourceField>
+        <AdminSourceField label="圖示" name="icon" required>
           <div class="flex items-center gap-2">
-            <img
+            <AdminAsset
               v-if="state.icon"
-              :src="`${storageConfig.baseUrl}/item-icon/${state.icon}.webp`"
-              alt=""
-              class="size-10 shrink-0"
+              :asset="itemAsset(state.icon)"
+              img-class="size-10 shrink-0"
             />
             <UInput v-model="state.icon" placeholder="UI_ItemIcon_104001" class="w-full" />
           </div>
-        </UFormField>
+        </AdminSourceField>
       </div>
 
-      <UFormField label="說明" name="i18n.zh-TW.description">
+      <AdminSourceField label="說明" name="i18n.zh-TW.description">
         <UTextarea
           :model-value="state.i18n['zh-TW'].description ?? ''"
           autoresize
@@ -78,9 +101,9 @@ const nullable = (v: string) => (v.trim() ? v : null);
           class="w-full"
           @update:model-value="(v) => (state.i18n['zh-TW'].description = nullable(String(v)))"
         />
-      </UFormField>
+      </AdminSourceField>
 
-      <UFormField label="取得方式" name="i18n.zh-TW.sources">
+      <AdminSourceField label="取得方式" name="i18n.zh-TW.sources">
         <div class="flex flex-col gap-2">
           <UCheckbox
             label="尚無資料"
@@ -93,23 +116,16 @@ const nullable = (v: string) => (v.trim() ? v : null);
             placeholder="一行一個；留空表示沒有一般取得方式"
           />
         </div>
-      </UFormField>
+      </AdminSourceField>
 
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField label="Yatta ID" name="sourceRefs.yatta">
-          <UInput
-            :model-value="String(state.sourceRefs.yatta ?? '')"
-            class="w-full"
-            @update:model-value="(v) => (state.sourceRefs.yatta = String(v).trim() || undefined)"
-          />
-        </UFormField>
-        <UFormField label="HoYoWiki ID" name="sourceRefs.hoyowiki">
+        <AdminSourceField label="HoYoWiki ID" name="sourceRefs.hoyowiki">
           <UInput
             :model-value="state.sourceRefs.hoyowiki ?? ''"
             class="w-full"
             @update:model-value="(v) => (state.sourceRefs.hoyowiki = String(v).trim() || undefined)"
           />
-        </UFormField>
+        </AdminSourceField>
       </div>
     </template>
   </AdminEditor>

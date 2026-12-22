@@ -28,26 +28,30 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
 
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="突破屬性" name="stats.ascensionStat" required>
+    <AdminSourceField label="突破屬性" name="stats.ascensionStat" required>
       <USelect v-model="stats.ascensionStat" :items="propItems" class="w-full" />
-    </UFormField>
-    <UFormField label="突破屬性初始值" name="stats.base.ascensionStat">
+    </AdminSourceField>
+    <AdminSourceField label="突破屬性初始值" name="stats.base.ascensionStat">
       <UInput v-model.number="stats.base.ascensionStat" type="number" step="any" class="w-full" />
-    </UFormField>
+    </AdminSourceField>
   </div>
 
   <div class="grid gap-4 sm:grid-cols-3">
     <div v-for="b in BASE" :key="b.key" class="flex flex-col gap-2">
-      <UFormField :label="`1 級${b.label}`" :name="`stats.base.${b.key}`" required>
+      <AdminSourceField :label="`1 級${b.label}`" :name="`stats.base.${b.key}`" required>
         <UInput v-model.number="stats.base[b.key]" type="number" step="any" class="w-full" />
-      </UFormField>
-      <UFormField :label="`${b.label}成長曲線`" :name="`stats.curves.${b.key}`" required>
+      </AdminSourceField>
+      <AdminSourceField :label="`${b.label}成長曲線`" :name="`stats.curves.${b.key}`" required>
         <UInput v-model="stats.curves[b.key]" class="w-full" />
-      </UFormField>
+      </AdminSourceField>
     </div>
   </div>
 
-  <UFormField label="其他基礎屬性" name="stats.base.extra" help="突破屬性以外，1 級就有的屬性">
+  <AdminSourceField
+    label="其他基礎屬性"
+    name="stats.base.extra"
+    help="突破屬性以外，1 級就有的屬性"
+  >
     <div class="flex flex-col gap-2">
       <div v-for="([prop, value], i) in extra" :key="i" class="flex items-center gap-2">
         <USelect
@@ -83,9 +87,9 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
         @click="addExtra"
       />
     </div>
-  </UFormField>
+  </AdminSourceField>
 
-  <UFormField label="突破加成" name="stats.promotions" help="每一階累計增加的數值">
+  <AdminSourceField label="突破加成" name="stats.promotions" help="每一階累計增加的數值">
     <div class="overflow-x-auto">
       <table class="text-sm min-w-max">
         <thead>
@@ -118,5 +122,5 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
         </tbody>
       </table>
     </div>
-  </UFormField>
+  </AdminSourceField>
 </template>

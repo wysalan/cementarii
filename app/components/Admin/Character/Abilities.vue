@@ -108,6 +108,7 @@ const remove = (index: number) => abilities.value.splice(index, 1);
           img-class="size-8 rounded-full bg-elevated"
         />
         <span class="font-semibold">{{ a.i18n["zh-TW"].name || "（未命名）" }}</span>
+        <AdminSourceTag name="技能" :label="a.i18n['zh-TW'].name" :item="a" />
         <UBadge v-if="a.isEnhanced" label="加強後" color="info" variant="subtle" />
         <div class="ms-auto flex items-center gap-1">
           <UButton

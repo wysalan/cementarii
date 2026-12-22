@@ -35,7 +35,7 @@ const create = () =>
     <UButton icon="i-lucide-plus" label="新增名詞說明" variant="ghost" @click="create" />
   </div>
   <div v-else class="flex flex-col gap-6">
-    <UFormField
+    <AdminSourceField
       v-for="s in SECTIONS"
       :key="s.key"
       :label="s.label"
@@ -49,6 +49,6 @@ const create = () =>
         :multiline="'multiline' in s"
         @update:model-value="(v) => (glossary![s.key] = v)"
       />
-    </UFormField>
+    </AdminSourceField>
   </div>
 </template>

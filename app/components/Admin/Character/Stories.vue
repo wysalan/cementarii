@@ -19,6 +19,7 @@ const add = () => stories.value.push({ title: "", text: "" });
     <details v-for="(s, i) in stories" :key="i" class="rounded-lg border border-default">
       <summary class="cursor-pointer p-3 flex items-center gap-2">
         <span class="font-medium flex-1 min-w-0 truncate">{{ s.title || "（未命名）" }}</span>
+        <AdminSourceTag name="故事" :label="s.title" :item="s" />
         <AdminMoveButtons v-model="stories" :index="i" />
       </summary>
       <div class="flex flex-col gap-3 p-3 pt-0">

@@ -15,54 +15,42 @@ const assets = computed(() => weaponAssets(state.value.images));
 
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="slug" name="slug" help="前台網址用，建立後不能修改" required>
+    <AdminSourceField label="slug" name="slug" help="前台網址用，建立後不能修改" required>
       <UInput v-model="state.slug" :disabled="!isNew" class="w-full" />
-    </UFormField>
-    <UFormField label="遊戲 ID" name="id" help="建立後不能修改" required>
+    </AdminSourceField>
+    <AdminSourceField label="遊戲 ID" name="id" help="建立後不能修改" required>
       <UInput v-model.number="state.id" type="number" :disabled="!isNew" class="w-full" />
-    </UFormField>
-    <UFormField label="名稱" name="i18n.zh-TW.name" required>
+    </AdminSourceField>
+    <AdminSourceField label="名稱" name="i18n.zh-TW.name" required>
       <UInput v-model="text.name" class="w-full" />
-    </UFormField>
-    <UFormField label="實裝版本" name="releasedIn" required>
+    </AdminSourceField>
+    <AdminSourceField label="實裝版本" name="releasedIn" required>
       <USelect v-model="state.releasedIn" :items="versionItems" class="w-full" />
-    </UFormField>
-    <UFormField label="武器類型" name="weaponType" required>
+    </AdminSourceField>
+    <AdminSourceField label="武器類型" name="weaponType" required>
       <USelect v-model="state.weaponType" :items="typeItems" class="w-full" />
-    </UFormField>
-    <UFormField label="稀有度" name="rarity" required>
+    </AdminSourceField>
+    <AdminSourceField label="稀有度" name="rarity" required>
       <USelect v-model="state.rarity" :items="rarityItems" class="w-full" />
-    </UFormField>
+    </AdminSourceField>
   </div>
 
-  <UFormField label="簡介" name="i18n.zh-TW.description" required>
+  <AdminSourceField label="簡介" name="i18n.zh-TW.description" required>
     <UTextarea v-model="text.description" autoresize :rows="2" class="w-full" />
-  </UFormField>
+  </AdminSourceField>
 
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="圖示" name="images.icon" required>
+    <AdminSourceField label="圖示" name="images.icon" required>
       <div class="flex items-center gap-2">
         <AdminAsset v-if="state.images.icon" :asset="assets[0]!" img-class="size-12" />
         <UInput v-model="state.images.icon" class="w-full" />
       </div>
-    </UFormField>
-    <UFormField label="立繪" name="images.gacha" required>
+    </AdminSourceField>
+    <AdminSourceField label="立繪" name="images.gacha" required>
       <div class="flex items-center gap-2">
         <AdminAsset v-if="state.images.gacha" :asset="assets[1]!" img-class="h-12" />
         <UInput v-model="state.images.gacha" class="w-full" />
       </div>
-    </UFormField>
-    <UFormField label="Yatta ID" name="sourceRefs.yatta">
-      <UInput
-        :model-value="String(state.sourceRefs.yatta ?? '')"
-        class="w-full"
-        @update:model-value="
-          (v) => {
-            const s = String(v).trim();
-            state.sourceRefs.yatta = s ? (/^\d+$/.test(s) ? Number(s) : s) : undefined;
-          }
-        "
-      />
-    </UFormField>
+    </AdminSourceField>
   </div>
 </template>

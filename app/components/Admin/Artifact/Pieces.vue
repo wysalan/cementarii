@@ -48,10 +48,10 @@ const add = (slot: ArtifactSlot) =>
     </div>
     <template v-if="pieces[slot]">
       <div class="grid gap-4 sm:grid-cols-2">
-        <UFormField label="名稱" :name="`pieces.${slot}.i18n.zh-TW.name`" required>
+        <AdminSourceField label="名稱" :name="`pieces.${slot}.i18n.zh-TW.name`" required>
           <UInput v-model="pieces[slot].i18n['zh-TW'].name" class="w-full" />
-        </UFormField>
-        <UFormField label="圖示" :name="`pieces.${slot}.icon`" required>
+        </AdminSourceField>
+        <AdminSourceField label="圖示" :name="`pieces.${slot}.icon`" required>
           <div class="flex items-center gap-2">
             <AdminAsset
               v-if="pieces[slot].icon"
@@ -60,9 +60,9 @@ const add = (slot: ArtifactSlot) =>
             />
             <UInput v-model="pieces[slot].icon" class="w-full" />
           </div>
-        </UFormField>
+        </AdminSourceField>
       </div>
-      <UFormField label="簡介" :name="`pieces.${slot}.i18n.zh-TW.description`">
+      <AdminSourceField label="簡介" :name="`pieces.${slot}.i18n.zh-TW.description`">
         <UTextarea
           :model-value="pieces[slot].i18n['zh-TW'].description ?? ''"
           autoresize
@@ -70,8 +70,8 @@ const add = (slot: ArtifactSlot) =>
           class="w-full"
           @update:model-value="(v) => (pieces[slot]!.i18n['zh-TW'].description = nullable(v))"
         />
-      </UFormField>
-      <UFormField label="故事" :name="`pieces.${slot}.i18n.zh-TW.story`">
+      </AdminSourceField>
+      <AdminSourceField label="故事" :name="`pieces.${slot}.i18n.zh-TW.story`">
         <UTextarea
           :model-value="pieces[slot].i18n['zh-TW'].story ?? ''"
           autoresize
@@ -79,7 +79,7 @@ const add = (slot: ArtifactSlot) =>
           class="w-full"
           @update:model-value="(v) => (pieces[slot]!.i18n['zh-TW'].story = nullable(v))"
         />
-      </UFormField>
+      </AdminSourceField>
     </template>
   </section>
 </template>

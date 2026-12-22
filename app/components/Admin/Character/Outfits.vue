@@ -46,6 +46,7 @@ function add() {
         <span class="font-semibold flex-1 min-w-0 truncate">
           {{ o.i18n["zh-TW"].name || "（未命名）" }}
         </span>
+        <AdminSourceTag name="衣裝" :label="o.i18n['zh-TW'].name" :item="o" />
         <UBadge v-if="o.isDefault" label="預設" variant="subtle" />
         <UButton v-else label="設為預設" size="xs" variant="ghost" @click="setDefault(o)" />
         <UButton

@@ -138,7 +138,7 @@ const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
       <AdminWeaponStats v-else-if="section === 'stats'" :model-value="state" />
       <AdminWeaponRefinement v-else-if="section === 'refinement'" :model-value="state" />
       <AdminCosts v-else-if="section === 'costs'" v-model="state.costs" :groups="COST_GROUPS" />
-      <UFormField v-else-if="section === 'story'" label="故事" name="i18n.zh-TW.story">
+      <AdminSourceField v-else-if="section === 'story'" label="故事" name="i18n.zh-TW.story">
         <UTextarea
           :model-value="state.i18n['zh-TW'].story ?? ''"
           autoresize
@@ -146,7 +146,7 @@ const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
           class="w-full"
           @update:model-value="(v) => (state.i18n['zh-TW'].story = nullable(v))"
         />
-      </UFormField>
+      </AdminSourceField>
     </template>
   </AdminEditor>
 </template>

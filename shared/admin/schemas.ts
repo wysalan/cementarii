@@ -20,7 +20,6 @@ z.config(z.locales.zhTW());
 export const EDITABLE_LOCALES = ["zh-TW"] as const;
 
 export const sourceRefsSchema = z.object({
-  yatta: z.union([z.number(), z.string()]).optional(),
   hoyowiki: z.string().optional(),
 });
 

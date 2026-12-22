@@ -30,32 +30,32 @@ function setSubstat(v: unknown) {
 
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
-    <UFormField label="1 級攻擊力" name="stats.base.attack" required>
+    <AdminSourceField label="1 級攻擊力" name="stats.base.attack" required>
       <UInput v-model.number="stats.base.attack" type="number" step="any" class="w-full" />
-    </UFormField>
-    <UFormField label="攻擊力成長曲線" name="stats.curves.attack" required>
+    </AdminSourceField>
+    <AdminSourceField label="攻擊力成長曲線" name="stats.curves.attack" required>
       <UInput v-model="stats.curves.attack" class="w-full" />
-    </UFormField>
-    <UFormField label="副詞條" name="substatType">
+    </AdminSourceField>
+    <AdminSourceField label="副詞條" name="substatType">
       <USelect
         :model-value="state.substatType ?? NONE"
         :items="propItems"
         class="w-full"
         @update:model-value="setSubstat"
       />
-    </UFormField>
+    </AdminSourceField>
     <div class="hidden sm:block" />
     <template v-if="state.substatType">
-      <UFormField label="1 級副詞條數值" name="stats.base.substat">
+      <AdminSourceField label="1 級副詞條數值" name="stats.base.substat">
         <UInput v-model.number="stats.base.substat" type="number" step="any" class="w-full" />
-      </UFormField>
-      <UFormField label="副詞條成長曲線" name="stats.curves.substat">
+      </AdminSourceField>
+      <AdminSourceField label="副詞條成長曲線" name="stats.curves.substat">
         <UInput v-model="stats.curves.substat" class="w-full" />
-      </UFormField>
+      </AdminSourceField>
     </template>
   </div>
 
-  <UFormField label="突破加成" name="stats.promotions" help="每一階累計增加的攻擊力">
+  <AdminSourceField label="突破加成" name="stats.promotions" help="每一階累計增加的攻擊力">
     <div class="overflow-x-auto">
       <table class="text-sm min-w-max">
         <thead>
@@ -78,5 +78,5 @@ function setSubstat(v: unknown) {
         </tbody>
       </table>
     </div>
-  </UFormField>
+  </AdminSourceField>
 </template>

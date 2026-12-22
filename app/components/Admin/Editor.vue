@@ -62,11 +62,13 @@ const images = computed(() =>
     : [],
 );
 const assets = provideEditorAssets(images);
+const review = provideSourceReview(state);
 const saving = ref(false);
 const busy = computed(() => saving.value || assets.converting.size > 0);
 
 function apply(data: T, newHash?: string) {
   assets.clear();
+  review.clear();
   original.value = clone(data);
   state.value = clone(data);
   hash.value = newHash;
@@ -240,6 +242,7 @@ watch(
 const tab = ref(sectionItems.value[0]!.value);
 function restore(snapshot: unknown, logId: number) {
   assets.clear();
+  review.clear();
   state.value = clone(snapshot as T);
   restoredFrom.value = logId;
   tab.value = sectionItems.value[0]!.value;
@@ -387,6 +390,7 @@ const tabs = computed(() => [
       />
     </div>
 
+    <AdminSourceReview />
     <AdminCheckDialog
       v-model:open="check.open"
       :issues="check.issues"

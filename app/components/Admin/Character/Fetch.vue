@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { diffDetailed } from "#shared/admin/diff";
 import type { CharacterDraft } from "#shared/admin/schemas";
-import type { SourceCandidate } from "#shared/sources/adapters";
-import { travelerOf } from "#shared/sources/character";
 import {
   applyCharacterFetch,
   type CharacterFetchChoice,
@@ -102,47 +100,17 @@ const plan = shallowRef<CharacterFetchPlan>();
 const choice = ref<CharacterFetchChoice>();
 const refs = ref<CharacterDraft["sourceRefs"]>({});
 
-/** Yatta 的 ID：已記下的，或依遊戲 ID 推算（旅行者加上元素） */
-function yattaRef() {
-  const s = props.state;
-  if (s.sourceRefs.yatta !== undefined) return String(s.sourceRefs.yatta);
-  if (!s.gameId) return undefined;
-  const traveler = travelerOf(s.slug);
-  return traveler ? `${s.gameId}-${traveler.element}` : String(s.gameId);
-}
+const searchOpen = ref(false);
+const review = useSourceReview();
+const successful = ref<string[]>([]);
+type FetchResult =
+  | { ok: true; draft: FetchedCharacter; notes: string[] }
+  | { ok: false; error: string };
 
-/** HoYoWiki 的 ID：已記下的，或以名稱搜尋完全相同的條目 */
-async function hoyowikiRef() {
-  if (props.state.sourceRefs.hoyowiki) return props.state.sourceRefs.hoyowiki;
-  const name = props.state.i18n["zh-TW"].name.trim();
-  if (!name) return undefined;
-  const res = await adminFetch<
-    Record<string, { ok: boolean; items?: { ref: string; name: string }[] }>
-  >("sources/search", { query: { entity: "characters", q: name } }).catch(() => undefined);
-  return res?.hoyowiki?.items?.find((x) => x.name === name)?.ref;
-}
-
-type FetchResult = { ok: true; draft: FetchedCharacter } | { ok: false; error: string };
-
-async function run() {
-  if (props.isNew) {
-    query.value = props.state.i18n["zh-TW"].name;
-    searchOpen.value = true;
-    if (query.value) await search();
-    return;
-  }
-  const yatta = yattaRef();
-  if (!props.state.slug || !yatta) {
-    toast.add({ color: "error", title: "先填 slug 與遊戲 ID 才能擷取" });
-    return;
-  }
-  loading.value = true;
-  try {
-    await fetchAndPlan(yatta, await hoyowikiRef());
-    if (plan.value) open.value = true;
-  } finally {
-    loading.value = false;
-  }
+function run() {
+  const { gameId, sourceRefs } = props.state;
+  if (props.isNew || !gameId || !sourceRefs.hoyowiki) searchOpen.value = true;
+  else void fetchSelected(String(gameId), sourceRefs.hoyowiki);
 }
 
 /** 向各來源擷取並與目前的資料比對；回傳 Yatta 的結果（新增時有產生的 slug） */
@@ -168,12 +136,15 @@ async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
       });
       return;
     }
-    // 只記下成功的來源；Yatta 的 ID 是純數字時存成數字
-    refs.value = {
-      ...(sources.yatta ? { yatta: /^\d+$/.test(yatta) ? Number(yatta) : yatta } : {}),
-      ...(sources.hoyowiki ? { hoyowiki } : {}),
-    };
+    successful.value = Object.keys(sources);
+    if (res.yatta?.ok && res.yatta.notes.length) {
+      // 同一條目下載失敗時，保留有說明影響範圍的引言錯誤。
+      failures.value = failures.value.filter((f) => f.source !== "hoyowiki");
+      failures.value.push({ source: "hoyowiki", message: res.yatta.notes.join("\n") });
+    }
+    refs.value = sources.hoyowiki ? { hoyowiki } : {};
     plan.value = planCharacterFetch(JSON.parse(JSON.stringify(props.state)), sources);
+    if (!props.isNew) plan.value.fields = plan.value.fields.filter((f) => f.path !== "gameId");
     choice.value = defaultChoice(plan.value);
     return sources.yatta as (FetchedCharacter & { slug?: string }) | undefined;
   } catch (e) {
@@ -183,52 +154,16 @@ async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
   }
 }
 
-// 新增：以名稱搜尋候選，選好 Yatta（必選）與 HoYoWiki（名稱相同的自動選）後整份填入
-const searchOpen = ref(false);
-const query = ref("");
-const searching = ref(false);
-const candidates = ref<Record<string, SourceCandidate[]>>({});
-const picked = ref<Record<string, string | undefined>>({});
-
-async function search() {
-  if (!query.value.trim()) return;
-  searching.value = true;
-  try {
-    const res = await adminFetch<Record<string, { ok: boolean; items?: SourceCandidate[] }>>(
-      "sources/search",
-      { query: { entity: "characters", q: query.value.trim() } },
-    );
-    candidates.value = Object.fromEntries(
-      Object.entries(res).map(([source, r]) => [source, r.items ?? []]),
-    );
-    const yatta = candidates.value.yatta ?? [];
-    picked.value = { yatta: yatta.length === 1 ? yatta[0]!.ref : undefined };
-    matchHoyowiki();
-  } catch (e) {
-    const err = apiError(e);
-    if (err.status !== undefined && err.status !== 403)
-      toast.add({ color: "error", title: "搜尋失敗", description: err.message });
-  } finally {
-    searching.value = false;
-  }
-}
-/** HoYoWiki 自動選名稱與 Yatta 候選相同的條目 */
-function matchHoyowiki() {
-  const name = candidates.value.yatta?.find((c) => c.ref === picked.value.yatta)?.name;
-  picked.value.hoyowiki = candidates.value.hoyowiki?.find((c) => c.name === name)?.ref;
-}
-function pickYatta(ref: string) {
-  picked.value.yatta = ref;
-  matchHoyowiki();
-}
-
-async function fillNew() {
-  const yatta = picked.value.yatta;
-  if (!yatta) return;
+async function fetchSelected(yatta: string, hoyowiki?: string) {
   loading.value = true;
   try {
-    const fetched = await fetchAndPlan(yatta, picked.value.hoyowiki);
+    const fetched = await fetchAndPlan(yatta, hoyowiki);
     if (!plan.value) return;
+    if (!props.isNew) {
+      searchOpen.value = false;
+      open.value = true;
+      return;
+    }
     // 整份資料來自 Yatta，Yatta 失敗時不填入
     if (!fetched) {
       toast.add({
@@ -248,6 +183,14 @@ async function fillNew() {
     // 實裝時間對應不到版本時留空，不沿用預設的最新版本
     const noVersion = fetched && !fetched.releasedIn;
     if (noVersion) next.releasedIn = "";
+    for (const f of failures.value)
+      toast.add({
+        color: "warning",
+        title: (SOURCE_LABELS[f.source] ?? f.source) + " 擷取失敗",
+        description: f.message,
+        duration: 0,
+      });
+    review.recordCharacter(next, plan.value, choice.value!);
     emit("apply", next);
     searchOpen.value = false;
     toast.add({
@@ -316,8 +259,7 @@ const itemCount = computed(() => {
     p.outfits.length +
     p.stories.items.length +
     p.voicelines.items.length +
-    p.fields.length -
-    secondary.value.length
+    p.fields.length
   );
 });
 const refsChanged = computed(
@@ -333,6 +275,7 @@ function apply() {
     choice.value!,
   );
   next.sourceRefs = { ...next.sourceRefs, ...refs.value };
+  review.recordCharacter(next, plan.value!, choice.value!);
   emit("apply", next);
   open.value = false;
   toast.add({ title: "已填入表單", description: "確認後按「儲存」才會寫入。" });
@@ -349,73 +292,32 @@ function apply() {
     @click="run"
   />
 
-  <UModal v-model:open="searchOpen" title="從來源建立角色">
-    <template #body>
-      <div class="flex flex-col gap-4">
-        <form class="flex gap-2" @submit.prevent="search">
-          <UInput
-            v-model="query"
-            icon="i-lucide-search"
-            placeholder="角色名稱或遊戲 ID"
-            class="flex-1"
-            autofocus
-          />
-          <UButton type="submit" label="搜尋" :loading="searching" />
-        </form>
-        <section v-for="source in ['yatta', 'hoyowiki']" :key="source" class="flex flex-col gap-1">
-          <h3 class="text-sm font-semibold">
-            {{ SOURCE_LABELS[source]
-            }}{{ source === "yatta" ? "（必選）" : "（選填，補技能引言）" }}
-          </h3>
-          <p v-if="!candidates[source]?.length" class="text-sm text-muted">沒有候選</p>
-          <button
-            v-for="c in candidates[source]"
-            :key="c.ref"
-            type="button"
-            class="flex items-center gap-3 rounded-md p-2 text-start hover:bg-elevated"
-            :class="picked[source] === c.ref ? 'bg-primary/10 ring-1 ring-primary' : ''"
-            @click="
-              source === 'yatta'
-                ? pickYatta(c.ref)
-                : (picked.hoyowiki = picked.hoyowiki === c.ref ? undefined : c.ref)
-            "
-          >
-            <img
-              v-if="c.icon"
-              :src="source === 'yatta' ? `${LUNARIS_URL}/avataricon/${c.icon}.webp` : c.icon"
-              alt=""
-              class="size-10 rounded-full bg-elevated"
-            />
-            <span class="flex-1">{{ c.name }}</span>
-            <span class="text-xs text-muted">{{ c.note ?? c.ref }}</span>
-          </button>
-        </section>
-      </div>
-    </template>
-    <template #footer>
-      <div class="flex justify-end gap-2 w-full">
-        <UButton label="取消" @click="searchOpen = false" />
-        <UButton
-          label="擷取並填入"
-          color="primary"
-          variant="solid"
-          :loading="loading"
-          :disabled="!picked.yatta"
-          @click="fillNew"
-        />
-      </div>
-    </template>
-  </UModal>
+  <UButton
+    v-if="!isNew && state.sourceRefs.hoyowiki"
+    icon="i-lucide-search"
+    aria-label="重新選擇來源"
+    title="重新選擇來源"
+    @click="searchOpen = true"
+    :disabled="loading"
+  />
+  <AdminSourcePicker
+    v-model:open="searchOpen"
+    entity="characters"
+    noun="角色"
+    :name="state.i18n['zh-TW'].name"
+    :game-id="state.gameId"
+    :wiki-id="state.sourceRefs.hoyowiki"
+    :icon-url="(icon) => LUNARIS_URL + '/avataricon/' + icon + '.webp'"
+    :is-new="isNew"
+    :loading="loading"
+    @pick="fetchSelected"
+  />
 
   <USlideover
     v-model:open="open"
     :side="wide ? 'right' : 'bottom'"
     title="擷取結果"
-    :description="`來源：${
-      Object.keys(refs)
-        .map((s) => SOURCE_LABELS[s] ?? s)
-        .join('、') || '無'
-    }`"
+    :description="`來源：${successful.map((s) => SOURCE_LABELS[s] ?? s).join('、') || '無'}`"
     :ui="{ content: wide ? 'max-w-2xl' : 'max-h-[85vh]' }"
   >
     <template #body>

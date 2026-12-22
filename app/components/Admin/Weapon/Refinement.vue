@@ -14,16 +14,16 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
 </script>
 
 <template>
-  <UFormField label="特效名稱" name="i18n.zh-TW.effectName">
+  <AdminSourceField label="特效名稱" name="i18n.zh-TW.effectName">
     <UInput
       :model-value="text.effectName ?? ''"
       class="w-full"
       @update:model-value="(v) => (text.effectName = nullable(v))"
     />
-  </UFormField>
+  </AdminSourceField>
 
   <div class="grid gap-4 lg:grid-cols-2">
-    <UFormField
+    <AdminSourceField
       label="特效說明"
       name="i18n.zh-TW.effectDescription"
       help="精煉數值用 {0}、{1}… 表示"
@@ -35,7 +35,7 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
         class="w-full font-mono text-sm"
         @update:model-value="(v) => (text.effectDescription = nullable(v))"
       />
-    </UFormField>
+    </AdminSourceField>
     <div class="flex flex-col gap-2">
       <div class="flex items-center gap-2">
         <span class="text-sm">預覽</span>
@@ -48,7 +48,11 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
     </div>
   </div>
 
-  <UFormField label="精煉數值" name="refinementParams" help="一列一個參數，依序對應 {0}、{1}…">
+  <AdminSourceField
+    label="精煉數值"
+    name="refinementParams"
+    help="一列一個參數，依序對應 {0}、{1}…"
+  >
     <div class="overflow-x-auto">
       <table class="text-sm min-w-max">
         <thead>
@@ -86,5 +90,5 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
       class="mt-1"
       @click="addParam"
     />
-  </UFormField>
+  </AdminSourceField>
 </template>
