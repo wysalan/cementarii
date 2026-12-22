@@ -15,6 +15,12 @@ export type CostGroup = {
 const costs = defineModel<Cost[]>({ required: true });
 const props = defineProps<{ groups: CostGroup[] }>();
 const infoOf = useMaterialInfo();
+const picking = ref(false);
+const selected = shallowRef<Cost>();
+function search(cost: Cost) {
+  selected.value = cost;
+  picking.value = true;
+}
 
 /** 每個階段的素材（保留在整份陣列中的位置） */
 const groups = computed(() =>
@@ -58,6 +64,14 @@ const loadAll = () =>
 
 <template>
   <div class="flex flex-col gap-6">
+    <AdminMaterialPicker
+      v-model:open="picking"
+      @pick="
+        (id) => {
+          if (selected) selected.materialId = id;
+        }
+      "
+    />
     <AdminSourceTag name="costs" label="素材消耗" class="self-start" />
     <section
       v-if="missing.length"
@@ -121,32 +135,52 @@ const loadAll = () =>
         class="flex flex-col sm:flex-row gap-2 border-b border-default pb-2"
       >
         <span class="text-sm text-muted sm:w-24 shrink-0 pt-1.5">{{ g.stage(s.stage) }}</span>
-        <div class="flex flex-col gap-1 w-full">
+        <div class="flex flex-col gap-1 min-w-0 flex-1">
           <div v-for="{ c, index } in s.rows" :key="index" class="flex items-center gap-2">
             <img
               v-if="infoOf(c.materialId)"
               :src="`${storageConfig.baseUrl}/item-icon/${infoOf(c.materialId)!.icon}.webp`"
               alt=""
-              class="size-8 shrink-0"
+              class="hidden sm:block size-8 shrink-0"
             />
-            <div v-else class="size-8 shrink-0" />
-            <UFormField :name="`costs.${index}.materialId`" class="w-22 sm:w-28 shrink-0">
-              <UInput v-model.number="c.materialId" type="number" size="sm" class="w-full" />
+            <div v-else class="hidden sm:block size-8 shrink-0" />
+            <UFormField :name="`costs.${index}.materialId`" class="w-20 sm:w-28 shrink-0">
+              <UInput
+                v-model.number="c.materialId"
+                aria-label="素材 ID"
+                type="number"
+                size="sm"
+                class="w-full"
+              />
             </UFormField>
-            <span
-              class="text-sm truncate min-w-0 flex-1"
-              :class="
-                infoOf(c.materialId) !== null
-                  ? ''
-                  : newMaterials.drafts.value[c.materialId]
-                    ? 'text-warning'
-                    : 'text-error'
-              "
+            <button
+              type="button"
+              aria-label="搜尋素材"
+              :title="c.materialId ? materialLabel(c.materialId) : '搜尋素材'"
+              class="flex items-center gap-1 text-sm min-w-0 flex-1 text-start hover:text-primary"
+              @click="search(c)"
             >
-              {{ materialLabel(c.materialId) }}
-            </span>
+              <UIcon name="i-lucide-search" class="shrink-0 size-4" /><span
+                class="truncate"
+                :class="
+                  !c.materialId || infoOf(c.materialId) !== null
+                    ? ''
+                    : newMaterials.drafts.value[c.materialId]
+                      ? 'text-warning'
+                      : 'text-error'
+                "
+              >
+                {{ c.materialId ? materialLabel(c.materialId) : "搜尋素材" }}
+              </span>
+            </button>
             <UFormField :name="`costs.${index}.count`" class="w-18 sm:w-24 shrink-0">
-              <UInput v-model.number="c.count" type="number" size="sm" class="w-full" />
+              <UInput
+                v-model.number="c.count"
+                aria-label="數量"
+                type="number"
+                size="sm"
+                class="w-full"
+              />
             </UFormField>
             <UButton
               icon="i-lucide-x"
