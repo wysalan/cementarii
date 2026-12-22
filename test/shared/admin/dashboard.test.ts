@@ -2,6 +2,26 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { missingCharacterData } from "../../../shared/admin/dashboard";
 
+import { unusedGlossaryEntries } from "../../../shared/sources/glossary";
+
+test("名詞說明依別名追蹤巢狀效果，排除未被引用的循環與被技能名稱遮蔽的效果", () => {
+  const unused = unusedGlossaryEntries(
+    {
+      linkToEffect: { 月: "月光", 星: "星光" },
+      relatedEffects: { 月光: "{LINK}明亮{/LINK}", 明亮: "", 星光: "{LINK}星{/LINK}", 映月: "" },
+    },
+    [
+      {
+        kind: "elemental_skill",
+        name: "映月",
+        description: "{LINK}「月」{/LINK} {LINK}映月{/LINK}",
+      },
+    ],
+  );
+  assert.deepEqual([...unused.get("relatedEffects")!], ["星光", "映月"]);
+  assert.deepEqual([...unused.get("linkToEffect")!], ["星"]);
+});
+
 const skill = {
   kind: "elemental_skill",
   name: "映月",

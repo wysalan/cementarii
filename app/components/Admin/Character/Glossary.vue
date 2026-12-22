@@ -1,9 +1,19 @@
 <script setup lang="ts">
+import { unusedGlossaryEntries } from "#shared/sources/glossary";
 import type { CharacterDraft } from "#shared/admin/schemas";
 
 type Glossary = NonNullable<CharacterDraft["i18n"]["zh-TW"]["glossary"]>;
 const glossary = defineModel<Glossary | null>({ required: true });
 
+const props = defineProps<{ abilities: CharacterDraft["abilities"] }>();
+const unused = computed(() =>
+  glossary.value
+    ? unusedGlossaryEntries(
+        glossary.value,
+        props.abilities.map((a) => ({ kind: a.kind, ...a.i18n["zh-TW"] })),
+      )
+    : undefined,
+);
 const SECTIONS = [
   {
     key: "relatedEffects",
@@ -43,6 +53,7 @@ const create = () =>
       :name="`i18n.zh-TW.glossary.${s.key}`"
     >
       <AdminKeyValue
+        :unused="unused?.get(s.key)"
         :model-value="glossary[s.key] ?? {}"
         :key-label="'keyLabel' in s ? s.keyLabel : '關鍵字'"
         :value-label="'valueLabel' in s ? s.valueLabel : '對應的名稱'"

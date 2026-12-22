@@ -59,6 +59,27 @@ export function linkKeywords(texts: string[]) {
   );
 }
 
+/** 從技能描述追蹤實際使用的別名與效果，沒有入口的循環引用仍算未使用。 */
+export function unusedGlossaryEntries(
+  glossary: Glossary,
+  abilities: { kind: keyof typeof LINK_TYPE; name: string; description: string }[],
+) {
+  const types = new Map(abilities.map((a) => [a.name, LINK_TYPE[a.kind]]));
+  const unused = new Map<LinkAliasKey | "relatedEffects", Set<string>>();
+  for (const key of [...LINK_ALIAS_KEYS, "relatedEffects"] as const)
+    unused.set(key, new Set(Object.keys(glossary[key] ?? {})));
+  const keywords = linkKeywords(abilities.map((a) => a.description));
+  for (const word of keywords) {
+    const alias = LINK_ALIAS_KEYS.find((k) => glossary[k]?.[word]);
+    if (alias) unused.get(alias)!.delete(word);
+    const [type, name] = resolveLink(word, types, glossary);
+    if (type === "effect" && unused.get("relatedEffects")!.delete(name)) {
+      for (const next of linkKeywords([glossary.relatedEffects![name]!])) keywords.add(next);
+    }
+  }
+  return unused;
+}
+
 /** 去掉關鍵字中的引號與書名號 */
 export const stripKeyword = (s: string) => s.replace(/[「」『』《》〈〉]/g, "").trim();
 

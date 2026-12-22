@@ -169,6 +169,7 @@ const onSaved = (related: { entity: string; data: unknown }[]) =>
         :images="state.images"
       />
       <AdminCharacterGlossary
+        :abilities="state.abilities"
         v-else-if="section === 'glossary'"
         v-model="state.i18n['zh-TW'].glossary"
       />
