@@ -71,17 +71,35 @@ export type ItemChange<T> = {
 };
 
 /** 以 key 對應的項目（技能、衣裝）：列出新增與內容不同的；目前才有的項目不列（套用時保留） */
-function diffByKey<T>(current: T[], generated: T[], keyOf: (x: T) => string): ItemChange<T>[] {
+function diffByKey<T>(
+  current: T[],
+  generated: T[],
+  keyOf: (x: T) => string,
+  merge: (c: T, g: T) => T = fillFrom,
+): ItemChange<T>[] {
   const byKey = new Map(current.map((c) => [keyOf(c), c]));
   return generated.flatMap((g): ItemChange<T>[] => {
     const key = keyOf(g);
     const c = byKey.get(key);
     if (!c) return [{ key, status: "new", item: g }];
-    const item = fillFrom(c, g);
+    const item = merge(c, g);
     return canonicalJson(item) === canonicalJson(c)
       ? []
       : [{ key, status: "changed", item, current: c }];
   });
+}
+
+/** Yatta 缺引言且 HoYoWiki 沒有補上時，保留既有技能末尾的引言。 */
+function mergeAbility(current: Ability, generated: Ability) {
+  const item = fillFrom(current, generated);
+  if (item.kind === "elemental_skill" || item.kind === "elemental_burst") {
+    const text = item.i18n["zh-TW"];
+    const old = current.i18n["zh-TW"];
+    const quote = old.description?.match(/\n\n<em>[^<]*<\/em>\s*$/)?.[0];
+    if (quote && old.name === text.name && text.description && !text.description.includes("<em>"))
+      text.description += quote;
+  }
+  return item;
 }
 
 export type CharacterFetchPlan = {
@@ -122,7 +140,9 @@ export function planCharacterFetch(
   const yLore = y?.lore?.["zh-TW"];
   return {
     fields,
-    abilities: y?.abilities ? diffByKey(current.abilities, y.abilities, abilityKey) : [],
+    abilities: y?.abilities
+      ? diffByKey(current.abilities, y.abilities, abilityKey, mergeAbility)
+      : [],
     outfits: y?.outfits ? diffByKey(current.outfits, y.outfits, (o) => String(o.outfitId)) : [],
     stories: diffStories(lore.stories, yLore?.stories ?? []),
     voicelines: diffVoicelines(lore.voicelines, yLore?.voicelines ?? []),

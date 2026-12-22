@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { fetchContext, optionalTalentQuotes } from "../../../shared/sources/adapters";
 import type { CharacterDraft } from "../../../shared/admin/schemas";
 import {
   applyCharacterFetch,
@@ -78,6 +79,36 @@ function character(): CharacterDraft {
     outfits: [outfit(203500, true, "1.0"), outfit(203501, false, "4.3")],
   };
 }
+
+test("HoYoWiki 下載或解析失敗時，引言留空並附上警告", async () => {
+  for (const load of [
+    async () => {
+      throw new Error("離線");
+    },
+    async () => ({ page: { modules: [{ components: [{ component_id: "talent", data: "{" }] }] } }),
+  ]) {
+    const ctx = fetchContext({ hoyowiki: "42" }, "qiqi", async () => []);
+    const cached = ctx.once("hoyowiki:42", load);
+    const notes: string[] = [];
+    assert.equal((await optionalTalentQuotes(ctx, "42", notes)).size, 0);
+    assert.match(notes[0]!, /HoYoWiki 技能引言/);
+    await cached.catch(() => {});
+  }
+});
+
+test("更新同名技能時保留缺少的引言，有取得新引言時採用新內容", () => {
+  const draft = character();
+  draft.abilities = [ability("elemental_skill", 1, "原說明\n\n<em>原引言</em>")];
+  for (const quote of ["", "新引言"]) {
+    const incoming = ability("elemental_skill", 1, "新說明" + (quote ? "\n\n<em>新引言</em>" : ""));
+    const plan = planCharacterFetch(draft, { yatta: { abilities: [incoming] } });
+    const next = applyCharacterFetch(draft, plan, defaultChoice(plan));
+    assert.equal(
+      next.abilities[0]!.i18n["zh-TW"].description,
+      `新說明\n\n<em>${quote || "原引言"}</em>`,
+    );
+  }
+});
 
 test("fillFrom：來源是空的、目前有值時保留目前的值", () => {
   assert.deepEqual(fillFrom({ a: "手動", b: 1, c: { d: "x" } }, { a: null, b: 2, c: { d: "" } }), {

@@ -151,18 +151,17 @@ export const yattaAdapter: SourceAdapter = {
         fetchYatta(`avatarFetter/${gameId}`),
         ctx.versions(),
       ]);
+      const notes: string[] = [];
+      const wikiId = ctx.refs.hoyowiki;
       const c = await yattaCharacterOf({
         slug,
         gameId,
         avatar,
         fetter,
         versions,
-        quotes: async (name) => {
-          const entry = await hoyowikiEntryOf(ctx, name);
-          return entry ? hoyowikiTalentQuotes(entry) : new Map<string, string>();
-        },
+        quotes: wikiId ? () => optionalTalentQuotes(ctx, wikiId, notes) : undefined,
       });
-      return { ...characterDraftOf(c), ...(ctx.slug ? {} : { slug }) };
+      return { $notes: notes, ...characterDraftOf(c), ...(ctx.slug ? {} : { slug }) };
     },
     async weapons(ref, ctx) {
       const id = Number(ref);
@@ -242,13 +241,18 @@ const hoyowikiList = (menuId: string) =>
   });
 const hoyowikiCharacters = hoyowikiList(HOYOWIKI_MENU.characters);
 
-/** 角色的 HoYoWiki 條目：有 ID 時直接用，沒有時以名稱找；找不到時為 undefined */
-async function hoyowikiEntryOf(ctx: FetchContext, name?: string) {
-  const id =
-    ctx.refs.hoyowiki ??
-    (name ? (await hoyowikiCharacters()).find((x) => x.name === name)?.entry_page_id : undefined);
-  if (!id) return undefined;
+function hoyowikiEntryOf(ctx: FetchContext, id: string) {
   return ctx.once(`hoyowiki:${id}`, () => fetchHoyowiki(hoyowikiEntryRequest(id)));
+}
+
+/** 引言只用來補充技能說明；條目下載或解析失敗時仍回傳 Yatta 的資料。 */
+export async function optionalTalentQuotes(ctx: FetchContext, id: string, notes: string[]) {
+  try {
+    return hoyowikiTalentQuotes(await hoyowikiEntryOf(ctx, id));
+  } catch (e) {
+    notes.push(`無法取得 HoYoWiki 技能引言：${e instanceof Error ? e.message : String(e)}`);
+    return new Map<string, string>();
+  }
 }
 
 /** HoYoWiki 角色條目的基本資料（名稱、稱號、所屬、命之座、聲優、生日、簡介），只作為比對用的第二來源 */
@@ -295,9 +299,7 @@ export const hoyowikiAdapter: SourceAdapter = {
   },
   fetch: {
     async characters(ref, ctx) {
-      return hoyowikiCharacterOf(
-        await hoyowikiEntryOf({ ...ctx, refs: { ...ctx.refs, hoyowiki: ref } }),
-      );
+      return hoyowikiCharacterOf(await hoyowikiEntryOf(ctx, ref));
     },
   },
 };
