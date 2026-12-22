@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { artifactDraft, type ArtifactDraft } from "#shared/admin/schemas";
-import { relicAsset } from "#shared/sources/assets";
-import { ARTIFACT_SLOTS } from "#shared/sources/artifact";
 import { LUNARIS_URL } from "#shared/sources/images";
 
 definePageMeta({ layout: "admin" });
@@ -65,9 +63,6 @@ function labelOf(path: string) {
   const slot = SLOT_LABELS[m[1]!] ?? m[1]!;
   return m[2] ? `${slot} ${FIELD_LABELS[m[2]] ?? m[2]}` : slot;
 }
-
-const assetsOf = (state: ArtifactDraft) =>
-  ARTIFACT_SLOTS.flatMap((s) => (state.pieces[s]?.icon ? [relicAsset(state.pieces[s].icon)] : []));
 </script>
 
 <template>
@@ -95,7 +90,6 @@ const assetsOf = (state: ArtifactDraft) =>
         :icon-url="(icon) => `${LUNARIS_URL}/artifacts/${icon}.webp`"
         @apply="(next) => Object.assign(state, next)"
       />
-      <AdminAssetsMissing :assets="assetsOf(state)" />
       <UButton
         v-if="!isNew"
         icon="i-lucide-eye"

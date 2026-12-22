@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { characterDraft, type CharacterDraft, type MaterialDraft } from "#shared/admin/schemas";
-import { characterAssets, itemAsset } from "#shared/sources/assets";
 
 definePageMeta({ layout: "admin" });
 
@@ -98,11 +97,6 @@ const COST_GROUPS = [
 
 // 素材消耗用到、資料庫還沒有的素材，儲存時一併新增
 const newMaterials = useNewMaterials();
-/** 角色用到的圖片，加上要一併新增的素材圖示 */
-const assetsOf = (state: CharacterDraft) => [
-  ...characterAssets(state),
-  ...relatedOf(state).map((r) => itemAsset((r.data as MaterialDraft).icon)),
-];
 const relatedOf = (state: CharacterDraft) =>
   newMaterials
     .pendingOf(state.costs.map((c) => c.materialId).filter((id) => id > 0))
@@ -134,7 +128,6 @@ const onSaved = (related: { entity: string; data: unknown }[]) =>
         :section-of="sectionOf"
         @apply="(next) => Object.assign(state, next)"
       />
-      <AdminAssetsMissing :assets="assetsOf(state)" />
       <UButton
         v-if="!isNew"
         icon="i-lucide-eye"

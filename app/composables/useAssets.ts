@@ -1,9 +1,7 @@
-import { ASSET_TARGET, type ImageAsset } from "#shared/sources/assets";
+import type { InjectionKey, Ref } from "vue";
+import type { ImageAsset } from "#shared/sources/assets";
 import { LUNARIS_URL } from "#shared/sources/images";
 import { storageConfig } from "@/site.config";
-
-let queue = new Set<string>();
-let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** 轉成 webp（瀏覽器不支援輸出 webp 時回傳 undefined） */
 async function toWebp(file: File): Promise<Blob | undefined> {
@@ -13,88 +11,128 @@ async function toWebp(file: File): Promise<Blob | undefined> {
   canvas.width = bitmap.width;
   canvas.height = bitmap.height;
   canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  bitmap.close();
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", 0.9));
   return blob?.type === "image/webp" ? blob : undefined;
 }
 
-/**
- * 後台的圖片：確認 R2 是否已有（批次查詢）、從 lunaris 寫入、上傳。
- * R2 還沒有的顯示 lunaris 的圖；剛寫入的直接從 R2 讀，避開對外網址的快取
- */
+type Pending = { file?: Blob; preview: string };
+const key: InjectionKey<ReturnType<typeof createEditorAssets>> = Symbol("editorAssets");
+
 export function useAssets() {
+  const assets = inject(key);
+  if (!assets) throw new Error("圖片元件必須在 AdminEditor 內使用");
+  return assets;
+}
+
+export function provideEditorAssets(list: Ref<ImageAsset[]>) {
+  const assets = createEditorAssets(list);
+  provide(key, assets);
+  return assets;
+}
+
+/** 暫存只屬於這次編輯。切換分頁保留，還原、移除圖片或離開編輯頁時釋放。 */
+function createEditorAssets(list: Ref<ImageAsset[]>) {
   const adminFetch = useAdminApi();
   const toast = useToast();
-  /** true：R2 已有；false：還沒有 */
-  const present = useState<Record<string, boolean>>("admin-asset-present", () => ({}));
+  const present = ref<Record<string, boolean>>({});
   const written = useState<Record<string, number>>("admin-asset-written", () => ({}));
-  const busy = useState<Record<string, boolean>>("admin-asset-busy", () => ({}));
+  const pending = shallowReactive(new Map<string, Pending>());
+  const converting = shallowReactive(new Map<string, File>());
+  const checking = new Set<string>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function discard(target: string) {
+    const image = pending.get(target);
+    if (image?.file) URL.revokeObjectURL(image.preview);
+    pending.delete(target);
+    converting.delete(target);
+  }
+  function clear() {
+    converting.clear();
+    for (const target of pending.keys()) discard(target);
+  }
+  onScopeDispose(() => {
+    clearTimeout(timer);
+    clear();
+  });
 
-  async function flush() {
-    const targets = [...queue];
-    queue = new Set();
+  async function check() {
+    const targets = list.value
+      .map((a) => a.target)
+      .filter((t) => present.value[t] === undefined && !checking.has(t));
     for (let i = 0; i < targets.length; i += 300) {
       const chunk = targets.slice(i, i + 300);
-      const res = await adminFetch<{ missing: string[] }>("assets/status", {
-        method: "POST",
-        body: { targets: chunk },
-      }).catch(() => undefined);
-      if (!res) continue;
-      for (const t of chunk) present.value[t] = !res.missing.includes(t);
+      chunk.forEach((t) => checking.add(t));
+      try {
+        const res = await adminFetch<{ missing: string[] }>("assets/status", {
+          method: "POST",
+          body: { targets: chunk },
+        });
+        for (const t of chunk)
+          if (present.value[t] === undefined) present.value[t] = !res.missing.includes(t);
+      } catch {
+        toast.add({ color: "warning", title: "無法確認圖片是否已存在" });
+      } finally {
+        chunk.forEach((t) => checking.delete(t));
+      }
     }
   }
+  watch(
+    list,
+    (assets) => {
+      const targets = new Set(assets.map((a) => a.target));
+      for (const t of [...pending.keys(), ...converting.keys()]) if (!targets.has(t)) discard(t);
+      clearTimeout(timer);
+      timer = setTimeout(check, 100);
+    },
+    { immediate: true },
+  );
 
-  /** 確認還沒查過的圖片（同一輪的呼叫合併成一次請求） */
-  function check(assets: ImageAsset[]) {
-    for (const a of assets)
-      if (ASSET_TARGET.test(a.target) && present.value[a.target] === undefined) queue.add(a.target);
-    if (!queue.size) return;
-    clearTimeout(timer);
-    timer = setTimeout(flush, 100);
-  }
-
+  const sourceUrl = (a: ImageAsset) => `${LUNARIS_URL}/${a.source}.webp`;
   function urlOf(a: ImageAsset) {
+    const queued = pending.get(a.target);
+    if (queued) return queued.preview;
+    if (present.value[a.target] === false) return sourceUrl(a);
     if (written.value[a.target])
       return `/api/dashboard/assets/${a.target}?v=${written.value[a.target]}`;
-    if (present.value[a.target] === false) return `${LUNARIS_URL}/${a.source}.webp`;
     return `${storageConfig.baseUrl}/${a.target}.webp`;
   }
-
-  async function write(target: string, body: Record<string, unknown> | FormData) {
-    busy.value[target] = true;
-    try {
-      await adminFetch("assets", { method: "POST", body });
-      present.value[target] = true;
-      written.value[target] = Date.now();
-      return true;
-    } catch (e) {
-      const err = apiError(e);
-      if (err.status !== undefined && err.status !== 403)
-        toast.add({ color: "error", title: `${target} 寫入失敗`, description: err.message });
-      return false;
-    } finally {
-      busy.value[target] = false;
-    }
+  function fromSource(a: ImageAsset) {
+    if (present.value[a.target] === false && !pending.has(a.target))
+      pending.set(a.target, { preview: sourceUrl(a) });
   }
-
-  /** 從 lunaris 寫入 R2 */
-  const fromSource = (a: ImageAsset) => write(a.target, { target: a.target, source: a.source });
-
-  /** 上傳檔案（不是 webp 的先在瀏覽器轉檔） */
   async function upload(target: string, file: File) {
+    converting.set(target, file);
     const webp = await toWebp(file).catch(() => undefined);
-    if (!webp) {
+    if (converting.get(target) !== file) return false;
+    converting.delete(target);
+    if (!webp || webp.size > 10 * 1024 * 1024) {
       toast.add({
         color: "error",
-        title: "無法轉成 webp",
-        description: "這個瀏覽器不支援轉檔，請先轉成 webp 再上傳。",
+        title: webp ? "圖片不能超過 10 MB" : "無法轉成 WebP，請先轉檔再上傳",
       });
       return false;
     }
-    const form = new FormData();
-    form.append("target", target);
-    form.append("file", webp, "image.webp");
-    return write(target, form);
+    discard(target);
+    pending.set(target, { file: webp, preview: URL.createObjectURL(webp) });
+    return true;
   }
-
-  return { present, busy, check, urlOf, fromSource, upload };
+  function body(data: Record<string, unknown>) {
+    if (!pending.size) return data;
+    const form = new FormData();
+    form.append("draft", JSON.stringify(data));
+    for (const [target, image] of pending) {
+      if (image.file) form.append(target, image.file, "image.webp");
+      else form.append(target, "lunaris");
+    }
+    return form;
+  }
+  function saved() {
+    for (const target of pending.keys()) {
+      written.value[target] = Date.now();
+      present.value[target] = true;
+    }
+    clear();
+  }
+  return { present, pending, converting, urlOf, upload, fromSource, discard, clear, body, saved };
 }

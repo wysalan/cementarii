@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { putAsset } from "../../../admin/assets";
+import { downloadAsset, putAsset } from "../../../admin/assets";
 import { ASSET_SOURCE, ASSET_TARGET } from "#shared/sources/assets";
-import { LUNARIS_URL } from "#shared/sources/images";
 
 const fromSource = z.object({
   target: z.string().regex(ASSET_TARGET, "圖片路徑格式不對"),
@@ -25,8 +24,5 @@ export default defineEventHandler(async (event) => {
   }
 
   const { target, source } = await readValidatedBody(event, fromSource.parse);
-  const res = await fetch(`${LUNARIS_URL}/${source}.webp`);
-  if (!res.ok || !res.headers.get("content-type")?.startsWith("image/"))
-    throw createError({ statusCode: 502, message: `lunaris 沒有這張圖（HTTP ${res.status}）` });
-  return putAsset(event, target, new Uint8Array(await res.arrayBuffer()), `lunaris:${source}`);
+  return putAsset(event, target, await downloadAsset(source), `lunaris:${source}`);
 });

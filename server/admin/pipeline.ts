@@ -4,6 +4,7 @@ import { snapshotHash } from "#shared/admin/diff";
 import type { MaterialDraft } from "#shared/admin/schemas";
 import { checkDraft, checkFailed } from "./checks";
 import type { AnyAdminEntity, Tx } from "./entity";
+import { prepareImages, saveImages, type ImageRequests } from "./saveAssets.ts";
 import { entityByName } from "./registry";
 
 type Action = "create" | "update" | "restore" | "delete" | "publish" | "unpublish";
@@ -62,13 +63,14 @@ async function writeAudit(
   });
 }
 
-/** 新增或更新整份資料：驗證 → 鎖定與比對 hash → 寫入 → 修改紀錄 → 清除快取 */
+/** 新增或更新整份資料：驗證表單與圖片 → 鎖定與比對 hash → 寫入資料、圖片及修改紀錄 → 清除快取 */
 export async function saveEntity(
   event: H3Event,
   entity: AnyAdminEntity,
   id: unknown | undefined,
   body: {
     data: unknown;
+    images?: ImageRequests;
     hash?: string;
     restoredFrom?: number;
     related?: { entity: string; data: unknown }[];
@@ -76,16 +78,15 @@ export async function saveEntity(
 ) {
   const draft = parseDraft(entity, body.data);
   const related = parseRelated(body.related);
+  const materials = related
+    .filter((r) => r.entity.name === "materials")
+    .map((r) => r.draft as MaterialDraft);
+  const images = await prepareImages(event, entity.name, draft, materials, body.images);
   const db = useAdminDb(event);
   // 已發布的資料要通過檢查才能儲存（警告不擋，回傳給前端提示）
   let warnings: unknown[] = [];
   if (id !== undefined && (draft as { status?: string }).status === "published") {
-    const issues = await checkDraft(
-      event,
-      entity,
-      draft,
-      related.filter((r) => r.entity.name === "materials").map((r) => r.draft as MaterialDraft),
-    );
+    const issues = await checkDraft(event, entity, draft, materials, new Set(images.keys()));
     if (issues.some((i) => i.level === "error"))
       throw checkFailed(issues, "已發布的資料沒有通過檢查，不能儲存");
     warnings = issues;
@@ -118,6 +119,7 @@ export async function saveEntity(
         throw createError({ statusCode: 409, message: `ID ${newId} 已經存在` });
       await entity.insert(tx, draft);
       await writeAudit(tx, event, entity, newId, "create", null, await entity.load(tx, newId));
+      await saveImages(event, tx, images);
       return newId;
     }
     if (entity.idOf(draft) !== id)
@@ -126,6 +128,7 @@ export async function saveEntity(
     await entity.update(tx, id, draft);
     const action = body.restoredFrom === undefined ? "update" : "restore";
     await writeAudit(tx, event, entity, id, action, before, await entity.load(tx, id));
+    await saveImages(event, tx, images);
     return id;
   });
 

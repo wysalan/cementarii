@@ -1,6 +1,8 @@
 <script setup lang="ts" generic="T extends object">
 import type { z } from "zod";
 import type { CheckIssue } from "#shared/admin/checks";
+import { draftAssets } from "#shared/sources/assets";
+import type { MaterialDraft } from "#shared/admin/schemas";
 import { diffValues } from "#shared/admin/diff";
 
 /**
@@ -48,8 +50,23 @@ const state = ref<T>();
 const hash = ref<string>();
 const restoredFrom = ref<number>();
 const loadError = ref<string>();
+const images = computed(() =>
+  state.value
+    ? draftAssets(
+        props.entity,
+        state.value,
+        (props.related?.(state.value) ?? [])
+          .filter((r) => r.entity === "materials")
+          .map((r) => r.data as MaterialDraft),
+      )
+    : [],
+);
+const assets = provideEditorAssets(images);
+const saving = ref(false);
+const busy = computed(() => saving.value || assets.converting.size > 0);
 
 function apply(data: T, newHash?: string) {
+  assets.clear();
   original.value = clone(data);
   state.value = clone(data);
   hash.value = newHash;
@@ -67,9 +84,14 @@ async function load() {
 }
 await load();
 
-const changes = computed(() =>
-  original.value && state.value ? diffValues(original.value, state.value) : [],
-);
+const changes = computed(() => [
+  ...(original.value && state.value ? diffValues(original.value, state.value) : []),
+  ...Array.from(assets.pending, ([target, image]) => ({
+    path: target,
+    before: assets.present.value[target] ? "原圖" : undefined,
+    after: image.file ? "上傳替換" : "從 lunaris 擷取",
+  })),
+]);
 const dirty = computed(() => changes.value.length > 0 || restoredFrom.value !== undefined);
 
 function revert() {
@@ -93,9 +115,8 @@ function jumpTo(path: string) {
 }
 
 // 儲存
-const saving = ref(false);
 async function save() {
-  if (!state.value) return;
+  if (!state.value || busy.value) return;
   saving.value = true;
   const related = props.related?.(state.value) ?? [];
   try {
@@ -103,14 +124,15 @@ async function save() {
       isNew.value ? props.entity : path.value,
       {
         method: isNew.value ? "POST" : "PUT",
-        body: {
+        body: assets.body({
           data: state.value,
           hash: hash.value,
           restoredFrom: restoredFrom.value,
           ...(related.length ? { related } : {}),
-        },
+        }),
       },
     );
+    assets.saved();
     apply(res.data, res.hash);
     emit("saved", related);
     const warnings = res.warnings ?? [];
@@ -149,6 +171,7 @@ async function remove() {
   deleting.value = true;
   try {
     await adminFetch(path.value, { method: "DELETE", body: { hash: hash.value } });
+    assets.clear();
     original.value = state.value; // 已刪除，離開時不用再提醒
     deleteOpen.value = false;
     toast.add({ color: "success", title: "已刪除" });
@@ -216,6 +239,7 @@ watch(
 // 從歷史紀錄還原：只載入表單，確認後再儲存
 const tab = ref(sectionItems.value[0]!.value);
 function restore(snapshot: unknown, logId: number) {
+  assets.clear();
   state.value = clone(snapshot as T);
   restoredFrom.value = logId;
   tab.value = sectionItems.value[0]!.value;
@@ -244,8 +268,9 @@ const tabs = computed(() => [
 <template>
   <AdminPanel :title="title">
     <template #actions>
-      <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2" :inert="saving">
         <slot v-if="state" name="actions" :state="state" :is-new="isNew" />
+        <AdminAssetsMissing v-if="state" :assets="images" />
         <UPopover v-if="changes.length">
           <UButton
             variant="ghost"
@@ -265,7 +290,7 @@ const tabs = computed(() => [
             :color="status === 'published' ? 'success' : 'neutral'"
             variant="subtle"
           />
-          <UTooltip :text="dirty ? '先儲存修改' : ''" :disabled="!dirty">
+          <UTooltip :text="dirty ? '先儲存修改' : ''" :disabled="busy || !dirty">
             <UButton
               :label="status === 'published' ? '改回草稿' : '發布'"
               :aria-label="status === 'published' ? '改回草稿' : '發布'"
@@ -284,13 +309,13 @@ const tabs = computed(() => [
           variant="subtle"
         />
         <div class="hidden md:flex items-center gap-2">
-          <UButton label="全部還原" :disabled="!dirty" @click="revert" />
+          <UButton label="全部還原" :disabled="busy || !dirty" @click="revert" />
           <UButton
             label="儲存"
             color="primary"
             variant="solid"
             :loading="saving"
-            :disabled="!dirty || !state"
+            :disabled="busy || !dirty || !state"
             @click="form?.submit()"
           />
         </div>
@@ -306,7 +331,7 @@ const tabs = computed(() => [
     </template>
 
     <UAlert v-if="loadError" color="error" :title="loadError" />
-    <div v-else-if="state" class="pb-20 md:pb-0">
+    <div v-else-if="state" :inert="saving" class="pb-20 md:pb-0">
       <UForm ref="form" :schema="schema" :state="state" @submit="save" @error="onFormError">
         <UTabs
           v-if="showTabs"
@@ -351,13 +376,13 @@ const tabs = computed(() => [
       <span class="text-sm text-muted flex-1">{{
         dirty ? `${changes.length} 項未儲存` : "沒有修改"
       }}</span>
-      <UButton label="還原" :disabled="!dirty" @click="revert" />
+      <UButton label="還原" :disabled="busy || !dirty" @click="revert" />
       <UButton
         label="儲存"
         color="primary"
         variant="solid"
         :loading="saving"
-        :disabled="!dirty"
+        :disabled="busy || !dirty"
         @click="form?.submit()"
       />
     </div>

@@ -54,6 +54,7 @@ export async function checkDraft(
   entity: AnyAdminEntity,
   draft: unknown,
   related: MaterialDraft[] = [],
+  pending: ReadonlySet<string> = new Set(),
 ): Promise<CheckIssue[]> {
   const rules = RULES[entity.name];
   if (!rules) return [];
@@ -86,7 +87,7 @@ export async function checkDraft(
   };
   const bucket = bucketOf(event);
   const targets = [...new Set(rules.assets(d as never, facts).map((a) => a.asset.target))];
-  const present = await Promise.all(targets.map((t) => hasAsset(bucket, t)));
+  const present = await Promise.all(targets.map((t) => pending.has(t) || hasAsset(bucket, t)));
   facts.missingAssets = new Set(targets.filter((_, i) => !present[i]));
 
   return rules.check(d as never, facts);

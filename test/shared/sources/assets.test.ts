@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { characterAssets, portraitAssetsOf } from "../../../shared/sources/assets";
+import { characterAssets, draftAssets, portraitAssetsOf } from "../../../shared/sources/assets";
 import { lunarisFileName, r2FileName } from "../../../shared/sources/images";
+
+test("表單只接受使用中的圖片，含一併新增的素材，排除空值、重複與無效路徑", () => {
+  const material = { icon: "UI_ItemIcon_123" };
+  const related = [material, material] as Parameters<typeof draftAssets>[2];
+  assert.deepEqual(draftAssets("materials", material), [
+    { target: "item-icon/UI_ItemIcon_123", source: "items/UI_ItemIcon_123" },
+  ]);
+  assert.deepEqual(
+    draftAssets("weapons", { images: { icon: "Sword", gacha: "" } }, related).map((a) => a.target),
+    ["weapon-icon/Sword", "item-icon/UI_ItemIcon_123"],
+  );
+  assert.deepEqual(
+    draftAssets("artifacts", {
+      pieces: { flower: { icon: "Flower" }, plume: { icon: "../Sword" } },
+    }),
+    [{ target: "relic-icon/Flower", source: "artifacts/Flower" }],
+  );
+  assert.deepEqual(draftAssets("materials", { icon: "" }), []);
+});
 
 test("lunarisFileName：R2 的檔名轉回遊戲內部名稱，再轉一次會得到原本的檔名", () => {
   for (const name of [

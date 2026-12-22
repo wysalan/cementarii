@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { weaponDraft, type MaterialDraft, type WeaponDraft } from "#shared/admin/schemas";
-import { itemAsset, weaponAssets } from "#shared/sources/assets";
 import { LUNARIS_URL } from "#shared/sources/images";
 
 definePageMeta({ layout: "admin" });
@@ -89,10 +88,6 @@ const relatedOf = (state: WeaponDraft) =>
     .map((data) => ({ entity: "materials", data }));
 const onSaved = (related: { entity: string; data: unknown }[]) =>
   newMaterials.saved(related.map((r) => r.data as MaterialDraft));
-const assetsOf = (state: WeaponDraft) => [
-  ...weaponAssets(state.images).filter((a) => !a.target.endsWith("/")),
-  ...relatedOf(state).map((r) => itemAsset((r.data as MaterialDraft).icon)),
-];
 const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
 </script>
 
@@ -123,7 +118,6 @@ const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
         :icon-url="(icon) => `${LUNARIS_URL}/weaponicon/${icon}.webp`"
         @apply="(next) => Object.assign(state, next)"
       />
-      <AdminAssetsMissing :assets="assetsOf(state)" />
       <UButton
         v-if="!isNew"
         icon="i-lucide-eye"

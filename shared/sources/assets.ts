@@ -1,5 +1,5 @@
 import type { CharacterImages } from "../../server/db/schema/types";
-import type { CharacterDraft } from "../admin/schemas";
+import type { ArtifactDraft, CharacterDraft, MaterialDraft, WeaponDraft } from "../admin/schemas";
 import { lunarisImages, r2Images } from "./images";
 
 /** 一張圖片：R2 上的路徑與 lunaris 上的路徑（皆不含 .webp）；R2 的檔名可能與遊戲內部名稱不同 */
@@ -51,4 +51,33 @@ export function characterAssets(draft: CharacterDraft): ImageAsset[] {
     ...draft.abilities.flatMap((a) => (a.icon ? [skillAsset(a.icon)] : [])),
   ];
   return [...new Map(assets.map((a) => [a.target, a])).values()];
+}
+
+// 後台表單和儲存 API 使用同一份對照，避免改了檔名或移除項目後仍寫入舊圖。
+export function draftAssets(
+  entity: string,
+  data: unknown,
+  related: MaterialDraft[] = [],
+): ImageAsset[] {
+  let images: ImageAsset[] = [];
+  switch (entity) {
+    case "characters":
+      images = characterAssets(data as CharacterDraft);
+      break;
+    case "weapons":
+      images = weaponAssets((data as WeaponDraft).images);
+      break;
+    case "artifacts":
+      images = Object.values((data as ArtifactDraft).pieces).flatMap((p) =>
+        p?.icon ? [relicAsset(p.icon)] : [],
+      );
+      break;
+    case "materials":
+      images = [itemAsset((data as MaterialDraft).icon)];
+      break;
+  }
+  const all = [...images, ...related.map((m) => itemAsset(m.icon))].filter((a) =>
+    ASSET_TARGET.test(a.target),
+  );
+  return [...new Map(all.map((a) => [a.target, a])).values()];
 }
