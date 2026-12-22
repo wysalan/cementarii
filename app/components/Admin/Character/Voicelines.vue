@@ -17,15 +17,6 @@ const typeItems = [
 ];
 const filterItems = [{ label: "全部", value: "all" }, ...typeItems];
 
-function setTips(v: Voiceline, value: unknown) {
-  const text = String(value ?? "");
-  if (text.trim()) v.tips = text;
-  else delete v.tips;
-}
-function setTasks(v: Voiceline, value: unknown) {
-  if (Array.isArray(value) && value.length) v.tasks = value as Voiceline["tasks"];
-  else delete v.tasks;
-}
 const add = () => voicelines.value.push({ type: "friendship", title: "", text: "" });
 </script>
 
@@ -59,19 +50,7 @@ const add = () => voicelines.value.push({ type: "friendship", title: "", text: "
           <UFormField label="內容" :name="`${base}.${i}.text`" required>
             <UTextarea v-model="v.text" autoresize :rows="2" :maxrows="20" class="w-full" />
           </UFormField>
-          <UFormField label="解鎖條件" :name="`${base}.${i}.tips`">
-            <UInput
-              :model-value="v.tips ?? ''"
-              class="w-full"
-              @update:model-value="(x) => setTips(v, x)"
-            />
-          </UFormField>
-          <UFormField label="解鎖任務" :name="`${base}.${i}.tasks`" help="JSON；留空表示沒有">
-            <AdminJsonInput
-              :model-value="v.tasks ?? null"
-              @update:model-value="(x) => setTasks(v, x)"
-            />
-          </UFormField>
+          <AdminCharacterVoiceUnlock :voice="v" :base="`${base}.${i}`" />
         </div>
       </details>
     </template>
