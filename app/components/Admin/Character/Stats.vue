@@ -91,7 +91,9 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
 
   <AdminSourceField label="突破加成" name="stats.promotions" help="每一階累計增加的數值">
     <div class="overflow-x-auto">
-      <table class="text-sm min-w-max">
+      <table
+        class="text-sm min-w-max [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:bg-default"
+      >
         <thead>
           <tr class="text-muted text-left">
             <th class="pe-2 font-normal">階</th>

@@ -48,7 +48,9 @@ function applyPaste() {
 <template>
   <div class="flex flex-col gap-2">
     <div class="overflow-x-auto">
-      <table class="text-xs min-w-max">
+      <table
+        class="text-xs min-w-max [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:bg-default"
+      >
         <thead>
           <tr class="text-muted">
             <th class="pe-1 text-left font-normal">參數</th>
