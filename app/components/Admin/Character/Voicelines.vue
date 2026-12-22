@@ -18,25 +18,27 @@ const typeItems = [
 const filterItems = [{ label: "全部", value: "all" }, ...typeItems];
 
 const add = () => voicelines.value.push({ type: "friendship", title: "", text: "" });
+const keyOf = loreRowKey();
+const indices = computed(() => voicelines.value.flatMap((row, i) => (visible(row) ? [i] : [])));
 </script>
 
 <template>
-  <div class="flex flex-col gap-2">
+  <div data-lore-list class="flex flex-col gap-2">
     <div class="flex flex-col sm:flex-row gap-2">
       <UInput v-model="q" icon="i-lucide-search" placeholder="標題或內容" class="sm:w-64" />
       <USelect v-model="filter" :items="filterItems" class="sm:w-32" />
     </div>
-    <template v-for="(v, i) in voicelines" :key="i">
-      <details v-show="visible(v)" class="rounded-lg border border-default">
-        <summary class="cursor-pointer p-3 flex items-center gap-2">
+    <template v-for="(v, i) in voicelines" :key="keyOf(v)">
+      <details :data-lore-index="i" v-show="visible(v)" class="rounded-lg border border-default">
+        <summary class="cursor-pointer p-2 sm:p-3 flex flex-wrap items-center gap-1 sm:gap-2">
           <UBadge
             :label="v.type === 'battle' ? '戰鬥' : '友好度'"
             :color="v.type === 'battle' ? 'warning' : 'neutral'"
             variant="subtle"
           />
-          <span class="font-medium flex-1 min-w-0 truncate">{{ v.title || "（未命名）" }}</span>
+          <span class="font-medium flex-1 min-w-16 truncate">{{ v.title || "（未命名）" }}</span>
           <AdminSourceTag name="語音" :label="v.title" :item="v" />
-          <AdminMoveButtons v-model="voicelines" :index="i" />
+          <AdminMoveButtons :indices="indices" v-model="voicelines" :index="i" />
         </summary>
         <div class="flex flex-col gap-3 p-3 pt-0">
           <div class="grid gap-3 sm:grid-cols-3">
