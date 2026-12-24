@@ -2,8 +2,11 @@ import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 export type AccessIdentity = { email: string };
 
-/** 後台的頁面與 API：/dashboard、/api/dashboard 以及底下的路徑（不含 /dashboards 這類只是開頭相同的路徑） */
-export const isAdminPath = (path: string) => /^\/(?:api\/)?dashboard(?:[/?#]|$)/.test(path);
+/**
+ * 後台的頁面與 API：/dashboard、/api/dashboard 以及底下的路徑（不含 /dashboards 這類只是開頭相同的路徑）。
+ * 頁面路由不分大小寫，/Dashboard 也會開啟後台，所以這裡也不分
+ */
+export const isAdminPath = (path: string) => /^\/(?:api\/)?dashboard(?:[/?#]|$)/i.test(path);
 
 /** 會寫入資料的請求必須來自本站的頁面。瀏覽器一定會附上 Origin，其他網站無法偽造 */
 export function isTrustedRequest(method: string, origin: string | undefined, host: string) {

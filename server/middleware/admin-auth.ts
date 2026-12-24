@@ -1,5 +1,7 @@
-// 後台的第二道防線：Cloudflare Access 已在邊緣擋下未登入的請求，這裡再驗證一次 JWT，
-// 避免從漏設的入口（例如之後新增的網域）直接進入後台
+// 後台的登入檢查：
+// - /api/dashboard：Cloudflare Access 已在邊緣擋下未登入的請求，這裡再驗證一次 JWT，
+//   避免從漏設的入口（例如之後新增的網域）直接進入後台
+// - /dashboard：不經過 Access，沒有登入就當成不存在的頁面；要登入得從 /celestia 進入
 export default defineEventHandler(async (event) => {
   if (!isAdminPath(event.path)) return;
 
@@ -12,8 +14,13 @@ export default defineEventHandler(async (event) => {
     return;
   }
 
-  const token = getHeader(event, "cf-access-jwt-assertion");
-  if (!token) throw createError({ statusCode: 403 });
+  const denied = /^\/api\//i.test(event.path)
+    ? createError({ statusCode: 403 })
+    : createError({ statusCode: 404, statusMessage: `Page not found: ${event.path}` });
+
+  // 標頭與 cookie 是同一份 JWT，標頭只有經過 Access 的路徑才有
+  const token = getHeader(event, "cf-access-jwt-assertion") ?? getCookie(event, "CF_Authorization");
+  if (!token) throw denied;
 
   const { ACCESS_TEAM_DOMAIN, ACCESS_AUD } = event.context.cloudflare.env;
   try {
@@ -22,6 +29,6 @@ export default defineEventHandler(async (event) => {
       aud: ACCESS_AUD,
     });
   } catch {
-    throw createError({ statusCode: 403 });
+    throw denied;
   }
 });

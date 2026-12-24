@@ -70,6 +70,7 @@ test("isAdminPath 只比對 /dashboard 與 /api/dashboard 底下的路徑", () =
     "/dashboard/",
     "/dashboard/characters/1",
     "/dashboard?x=1",
+    "/Dashboard",
     "/api/dashboard",
     "/api/dashboard/characters",
   ])

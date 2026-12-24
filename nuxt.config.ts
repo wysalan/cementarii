@@ -80,6 +80,8 @@ export default defineNuxtConfig({
   },
 
   routeRules: {
+    // 由 Access 保護，登入後才會執行到這個轉址
+    "/celestia/entry": { redirect: "/dashboard" },
     // 後台：只在瀏覽器渲染（API 由 Access 保護），不讓搜尋引擎收錄
     "/dashboard": { ssr: false, headers: { "x-robots-tag": "noindex" } },
     "/dashboard/**": { ssr: false, headers: { "x-robots-tag": "noindex" } },

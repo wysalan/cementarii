@@ -43,7 +43,7 @@ export function useAdminApi() {
         {
           label: "重新登入",
           onClick: () => {
-            window.open("/dashboard", "_blank", "noopener");
+            window.open("/celestia", "_blank", "noopener");
           },
         },
       ],
