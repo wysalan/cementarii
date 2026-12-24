@@ -29,8 +29,8 @@ export function alignVoicelines(current: Voiceline[], generated: Voiceline[]) {
 }
 
 /**
- * 依產生的順序合併：有挑選的新項目插入、有對應的項目依 replace 決定是否換成產生的內容，
- * 資料庫才有的項目在遇到下一個有對應的項目前輸出（留在原本的相對位置）
+ * 維持資料庫的順序合併：挑選的對應項目以 replace 換成產生的內容，
+ * 挑選的新項目排在產生的順序中前一個對應項目之後
  */
 export function mergeInOrder<T>(
   current: T[],
@@ -39,23 +39,21 @@ export function mergeInOrder<T>(
   picked: Set<string>,
   replace: (current: T, generated: T) => T,
 ) {
+  const take = (i: number) => picked.has(String(i + 1));
+  // 兩邊的順序可能不同（後台可以拖曳排序），先換好內容再處理插入
+  const merged = [...current];
+  generated.forEach((g, i) => {
+    const j = match[i];
+    if (j !== undefined && take(i)) merged[j] = replace(current[j]!, g);
+  });
   const out: T[] = [];
   let next = 0;
   generated.forEach((g, i) => {
     const j = match[i];
-    const take = picked.has(String(i + 1));
-    if (j === undefined) {
-      if (take) out.push(g);
-      return;
-    }
-    while (next < j) out.push(current[next++]!);
-    if (next === j) {
-      out.push(take ? replace(current[j]!, g) : current[j]!);
-      next++;
-    }
+    if (j !== undefined) while (next <= j) out.push(merged[next++]!);
+    else if (take(i)) out.push(g);
   });
-  while (next < current.length) out.push(current[next++]!);
-  return out;
+  return [...out, ...merged.slice(next)];
 }
 
 export type LoreDiff<T> = {

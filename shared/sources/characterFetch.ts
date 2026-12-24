@@ -7,6 +7,7 @@ import {
   applySuggestions,
   type FieldSuggestion,
   isEmptyValue,
+  matchItems,
   type SourceId,
   suggestFields,
 } from "./suggest";
@@ -102,6 +103,54 @@ function mergeAbility(current: Ability, generated: Ability) {
   return item;
 }
 
+/**
+ * 把來源的固有天賦、命之座換成目前表單上的順序，之後才能以 abilityKey 對應。
+ * 後台可以拖曳排序，也可以手動新增項目，順序不一定和來源相同：先以名稱對應，再以圖示對應（改名）；
+ * 對應不到的是新項目，原本的順序已經有別的項目時往後排
+ */
+export function alignAbilities(current: Ability[], generated: Ability[]): Ability[] {
+  const movable = (a: Ability) => a.kind === "passive" || a.kind === "constellation";
+  const from = current.filter(movable);
+  const to = generated.filter(movable);
+  const variant = (a: Ability) => `${a.kind}:${a.isEnhanced}`;
+  const match = matchItems(
+    from,
+    to,
+    (a) => `${variant(a)}:${a.i18n["zh-TW"].name}`,
+    (a) => `${variant(a)}:${a.icon ?? a.i18n["zh-TW"].description}`,
+  );
+  // 命之座固定 6 個：名稱與圖示都換掉時（原本是佔位資料），同一個位置就是同一個命之座
+  to.forEach((a, i) => {
+    if (match[i] !== undefined || a.kind !== "constellation") return;
+    const j = from.findIndex((c, k) => !match.includes(k) && abilityKey(c) === abilityKey(a));
+    if (j >= 0) match[i] = j;
+  });
+
+  // 原版與加強版在同一個順序；只有一個對應得到時，另一個跟著它
+  const slot = (a: Ability, sortOrder = a.sortOrder) => `${a.kind}:${sortOrder}`;
+  const used = new Set(from.map((a) => slot(a)));
+  const moved = new Map<string, number>();
+  to.forEach((a, i) => {
+    const j = match[i];
+    if (j !== undefined && !moved.has(slot(a))) moved.set(slot(a), from[j]!.sortOrder);
+  });
+  const orders = new Map(
+    to.map((a, i) => {
+      const j = match[i];
+      if (j !== undefined) return [a, from[j]!.sortOrder];
+      let order = moved.get(slot(a));
+      if (order === undefined) {
+        order = a.sortOrder;
+        while (used.has(slot(a, order))) order++;
+        used.add(slot(a, order));
+        moved.set(slot(a), order);
+      }
+      return [a, order];
+    }),
+  );
+  return generated.map((a) => ({ ...a, sortOrder: orders.get(a) ?? a.sortOrder }));
+}
+
 export type CharacterFetchPlan = {
   /** 一般欄位（含素材消耗、數值等整個陣列比較的欄位） */
   fields: FieldSuggestion[];
@@ -144,7 +193,12 @@ export function planCharacterFetch(
   return {
     fields,
     abilities: y?.abilities
-      ? diffByKey(current.abilities, y.abilities, abilityKey, mergeAbility)
+      ? diffByKey(
+          current.abilities,
+          alignAbilities(current.abilities, y.abilities),
+          abilityKey,
+          mergeAbility,
+        )
       : [],
     outfits: y?.outfits ? diffByKey(current.outfits, y.outfits, (o) => String(o.outfitId)) : [],
     stories: diffStories(lore.stories, yLore?.stories ?? []),

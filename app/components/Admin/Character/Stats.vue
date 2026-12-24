@@ -39,14 +39,14 @@ function addExtra() {
       <USelect v-model="stats.ascensionStat" :items="propItems" class="w-full" />
     </AdminSourceField>
     <AdminSourceField label="突破屬性初始值" name="stats.base.ascensionStat">
-      <UInput v-model.number="stats.base.ascensionStat" type="number" step="any" class="w-full" />
+      <AdminNumberInput v-model="stats.base.ascensionStat" class="w-full" />
     </AdminSourceField>
   </div>
 
   <div class="grid gap-5 lg:grid-cols-3">
     <div v-for="b in BASE" :key="b.key" class="flex flex-col gap-2">
       <AdminSourceField :label="`1 級${b.label}`" :name="`stats.base.${b.key}`" required>
-        <UInput v-model.number="stats.base[b.key]" type="number" step="any" class="w-full" />
+        <AdminNumberInput v-model="stats.base[b.key]" class="w-full" />
       </AdminSourceField>
       <AdminSourceField :label="`${b.label}成長曲線`" :name="`stats.curves.${b.key}`" required>
         <AdminCurveSelect v-model="stats.curves[b.key]" kind="character" />
@@ -73,14 +73,10 @@ function addExtra() {
             (v) => setExtra(extra.map((e, j) => (j === i ? [String(v), e[1]] : e)))
           "
         />
-        <UInput
+        <AdminNumberInput
           :model-value="value"
-          type="number"
-          step="any"
           class="w-full sm:w-32"
-          @update:model-value="
-            (v) => setExtra(extra.map((e, j) => (j === i ? [e[0], Number(v)] : e)))
-          "
+          @update:model-value="(v) => setExtra(extra.map((e, j) => (j === i ? [e[0], v] : e)))"
         />
         <UButton
           icon="i-lucide-x"
@@ -126,16 +122,10 @@ function addExtra() {
               />
             </td>
             <td v-for="b in BASE" :key="b.key" class="pe-2 py-1">
-              <UInput v-model.number="p[b.key]" type="number" step="any" size="sm" class="w-32" />
+              <AdminNumberInput v-model="p[b.key]" size="sm" class="w-32" />
             </td>
             <td class="pe-2 py-1">
-              <UInput
-                v-model.number="p.ascensionStat"
-                type="number"
-                step="any"
-                size="sm"
-                class="w-32"
-              />
+              <AdminNumberInput v-model="p.ascensionStat" size="sm" class="w-32" />
             </td>
           </tr>
         </tbody>

@@ -65,13 +65,14 @@ const notes = ref<string[]>([]);
 const fields = shallowRef<FieldSuggestion[]>([]);
 const picks = ref<Record<string, SourceId | undefined>>({});
 const review = useSourceReview();
+const fetchBase = createFetchBase<Draft>();
 
-/** 擷取 Yatta 並與目前的資料比對；回傳擷取到的資料（失敗時為 undefined） */
-async function fetchAndPlan(ref: string) {
+/** 擷取 Yatta 並與 base 比對；回傳擷取到的資料（失敗時為 undefined） */
+async function fetchAndPlan(base: Draft, ref: string) {
   try {
     const res = await adminFetch<Record<string, FetchResult>>("sources/fetch", {
       method: "POST",
-      body: { entity: props.entity, refs: { yatta: ref }, slug: props.state.slug || undefined },
+      body: { entity: props.entity, refs: { yatta: ref }, slug: base.slug || undefined },
     });
     const r = res.yatta;
     if (!r?.ok) {
@@ -80,7 +81,7 @@ async function fetchAndPlan(ref: string) {
     }
     notes.value = r.notes;
     fields.value = suggestFields(
-      JSON.parse(JSON.stringify(props.state)),
+      base,
       { yatta: r.draft },
       () => ["yatta"],
       "",
@@ -113,17 +114,13 @@ const optionsOf = (f: FieldSuggestion) => [
 const pick = (path: string, v: unknown) =>
   (picks.value[path] = v === KEEP ? undefined : (v as SourceId));
 
-function next() {
+function next(base: Draft) {
   review.record(fields.value);
-  return applySuggestions(
-    JSON.parse(JSON.stringify(props.state)) as Draft,
-    fields.value,
-    picks.value,
-  );
+  return applySuggestions(base, fields.value, picks.value);
 }
 
 function apply() {
-  emit("apply", next());
+  emit("apply", next(JSON.parse(JSON.stringify(props.state))));
   open.value = false;
   toast.add({ title: "已填入表單", description: "確認後按「儲存」才會寫入。" });
 }
@@ -132,14 +129,15 @@ const searchOpen = ref(false);
 async function fetchSelected(id: string) {
   loading.value = true;
   try {
-    const draft = await fetchAndPlan(id);
+    const base = fetchBase.baseOf(id, props.state, props.defaults);
+    const draft = await fetchAndPlan(base, id);
     if (!draft) return;
     searchOpen.value = false;
     if (!props.isNew) {
       open.value = true;
       return;
     }
-    const n = next();
+    const n = next(base);
     if (!n.slug && typeof draft.slug === "string") n.slug = draft.slug;
     if (
       !draft.releasedIn &&
@@ -149,6 +147,7 @@ async function fetchSelected(id: string) {
     )
       n.releasedIn = "";
     emit("apply", n);
+    fetchBase.applied(id);
     toast.add({
       title: "已填入表單",
       description:

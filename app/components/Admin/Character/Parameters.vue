@@ -7,10 +7,6 @@ const keys = computed(() =>
   Object.keys(model.value ?? {}).sort((a, b) => Number(a.slice(5)) - Number(b.slice(5))),
 );
 
-function setValue(key: string, level: number, v: unknown) {
-  const row = model.value![key]!;
-  row[level] = v === "" || v === null ? Number.NaN : Number(v);
-}
 function addParam() {
   const next = Math.max(0, ...keys.value.map((k) => Number(k.slice(5)))) + 1;
   model.value = { ...model.value, [`param${next}`]: Array(15).fill(0) };
@@ -62,13 +58,11 @@ function applyPaste() {
           <tr v-for="key in keys" :key="key">
             <td class="pe-1 text-muted">{{ key }}</td>
             <td v-for="(_, i) in LEVELS" :key="i" class="px-0.5 py-0.5">
-              <UInput
-                :model-value="String(model![key]![i] ?? '')"
-                type="number"
-                step="any"
+              <AdminNumberInput
+                :model-value="model![key]![i] ?? Number.NaN"
                 size="xs"
                 class="w-24"
-                @update:model-value="(v) => setValue(key, i, v)"
+                @update:model-value="(v) => (model![key]![i] = v)"
               />
             </td>
             <td>

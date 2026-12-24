@@ -108,20 +108,22 @@ type FetchResult =
   | { ok: true; draft: FetchedCharacter; notes: string[] }
   | { ok: false; error: string };
 
+const fetchBase = createFetchBase<CharacterDraft>();
+
 function run() {
   const { gameId, sourceRefs } = props.state;
   if (props.isNew || !gameId || !sourceRefs.hoyowiki) searchOpen.value = true;
   else void fetchSelected(String(gameId), sourceRefs.hoyowiki);
 }
 
-/** 向各來源擷取並與目前的資料比對；回傳 Yatta 的結果（新增時有產生的 slug） */
-async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
+/** 向各來源擷取並與 base 比對；回傳 Yatta 的結果（新增時有產生的 slug） */
+async function fetchAndPlan(base: CharacterDraft, yatta: string, hoyowiki: string | undefined) {
   plan.value = undefined;
   try {
     const asked: Record<string, string> = { yatta, ...(hoyowiki ? { hoyowiki } : {}) };
     const res = await adminFetch<Record<string, FetchResult>>("sources/fetch", {
       method: "POST",
-      body: { entity: "characters", refs: asked, slug: props.state.slug.trim() || undefined },
+      body: { entity: "characters", refs: asked, slug: base.slug.trim() || undefined },
     });
     failures.value = Object.entries(res).flatMap(([source, r]) =>
       r.ok ? [] : [{ source, message: r.error }],
@@ -144,11 +146,7 @@ async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
       failures.value.push({ source: "hoyowiki", message: res.yatta.notes.join("\n") });
     }
     refs.value = sources.hoyowiki ? { hoyowiki } : {};
-    plan.value = planCharacterFetch(
-      JSON.parse(JSON.stringify(props.state)),
-      sources,
-      props.defaults,
-    );
+    plan.value = planCharacterFetch(base, sources, props.defaults);
     if (!props.isNew) plan.value.fields = plan.value.fields.filter((f) => f.path !== "gameId");
     choice.value = defaultChoice(plan.value);
     return sources.yatta as (FetchedCharacter & { slug?: string }) | undefined;
@@ -162,7 +160,8 @@ async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
 async function fetchSelected(yatta: string, hoyowiki?: string) {
   loading.value = true;
   try {
-    const fetched = await fetchAndPlan(yatta, hoyowiki);
+    const base = fetchBase.baseOf(yatta, props.state, props.defaults);
+    const fetched = await fetchAndPlan(base, yatta, hoyowiki);
     if (!plan.value) return;
     if (!props.isNew) {
       searchOpen.value = false;
@@ -178,11 +177,7 @@ async function fetchSelected(yatta: string, hoyowiki?: string) {
       });
       return;
     }
-    const next = applyCharacterFetch(
-      JSON.parse(JSON.stringify(props.state)),
-      plan.value,
-      choice.value!,
-    );
+    const next = applyCharacterFetch(base, plan.value, choice.value!);
     if (!next.slug.trim()) next.slug = fetched.slug ?? "";
     next.sourceRefs = { ...next.sourceRefs, ...refs.value };
     // 實裝時間對應不到版本時留空，不沿用預設的最新版本
@@ -197,6 +192,7 @@ async function fetchSelected(yatta: string, hoyowiki?: string) {
       });
     review.recordCharacter(next, plan.value, choice.value!);
     emit("apply", next);
+    fetchBase.applied(yatta);
     searchOpen.value = false;
     toast.add({
       title: "已填入表單",

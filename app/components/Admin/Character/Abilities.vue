@@ -111,7 +111,8 @@ function add() {
   expanded.add(ability);
 }
 function addEnhanced(a: Ability) {
-  const enhanced = { ...structuredClone(toRaw(a)), isEnhanced: true };
+  // 編輯過的陣列裡會有 Vue 的 proxy，structuredClone 無法複製
+  const enhanced: Ability = { ...JSON.parse(JSON.stringify(a)), isEnhanced: true };
   abilities.value.push(enhanced);
   expanded.add(enhanced);
 }

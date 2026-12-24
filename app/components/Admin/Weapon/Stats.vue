@@ -31,7 +31,7 @@ function setSubstat(v: unknown) {
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
     <AdminSourceField label="1 級攻擊力" name="stats.base.attack" required>
-      <UInput v-model.number="stats.base.attack" type="number" step="any" class="w-full" />
+      <AdminNumberInput v-model="stats.base.attack" class="w-full" />
     </AdminSourceField>
     <AdminSourceField label="攻擊力成長曲線" name="stats.curves.attack" required>
       <AdminCurveSelect v-model="stats.curves.attack" kind="attack" />
@@ -47,7 +47,11 @@ function setSubstat(v: unknown) {
     <div class="hidden sm:block" />
     <template v-if="state.substatType">
       <AdminSourceField label="1 級副詞條數值" name="stats.base.substat">
-        <UInput v-model.number="stats.base.substat" type="number" step="any" class="w-full" />
+        <AdminNumberInput
+          :model-value="stats.base.substat ?? Number.NaN"
+          class="w-full"
+          @update:model-value="(v) => (stats.base.substat = v)"
+        />
       </AdminSourceField>
       <AdminSourceField label="副詞條成長曲線" name="stats.curves.substat">
         <AdminCurveSelect v-model="stats.curves.substat" kind="substat" />
@@ -79,7 +83,7 @@ function setSubstat(v: unknown) {
               />
             </td>
             <td class="pe-2 py-1">
-              <UInput v-model.number="p.attack" type="number" step="any" size="sm" class="w-32" />
+              <AdminNumberInput v-model="p.attack" size="sm" class="w-32" />
             </td>
           </tr>
         </tbody>

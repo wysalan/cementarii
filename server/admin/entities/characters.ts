@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   inArray,
+  ne,
   notExists,
   or,
   sql,
@@ -74,6 +75,37 @@ async function removeOrphanOutfits(tx: Tx) {
         ),
     ),
   );
+}
+
+/** 衣裝以 ID 與變體為主鍵，只有同一位角色的各元素（旅行者）可以共用；填到別的角色的衣裝時不能覆寫 */
+async function assertOutfitsOwned(tx: Tx, d: CharacterDraft) {
+  if (!d.outfits.length) return;
+  const taken = await tx
+    .select({
+      outfitId: t.characterOutfits.outfitId,
+      variant: t.characterOutfits.variant,
+      slug: t.characters.slug,
+    })
+    .from(t.characterOutfits)
+    .innerJoin(t.characters, eq(t.characters.id, t.characterOutfits.characterId))
+    .where(
+      and(
+        inArray(
+          t.characterOutfits.outfitId,
+          d.outfits.map((o) => o.outfitId),
+        ),
+        ne(t.characters.slug, d.slug),
+        ne(t.characters.gameId, d.gameId),
+      ),
+    );
+  const issues = d.outfits.flatMap((o, i) => {
+    const owner = taken.find((x) => x.outfitId === o.outfitId && x.variant === o.variant);
+    return owner
+      ? [{ path: `outfits.${i}.outfitId`, message: `這是角色 ${owner.slug} 的衣裝` }]
+      : [];
+  });
+  if (issues.length)
+    throw createError({ statusCode: 400, message: "衣裝 ID 已被其他角色使用", data: issues });
 }
 
 const mainColumns = (d: CharacterDraft) => ({
@@ -363,6 +395,7 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
 
   async insert(tx, draft) {
     await assertMaterialsExist(tx, draft.costs);
+    await assertOutfitsOwned(tx, draft);
     const [row] = await tx
       .insert(t.characters)
       .values({ slug: draft.slug, status: "draft", ...mainColumns(draft) })
@@ -372,6 +405,7 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
 
   async update(tx, slug, draft) {
     await assertMaterialsExist(tx, draft.costs);
+    await assertOutfitsOwned(tx, draft);
     const [row] = await tx
       .update(t.characters)
       .set(mainColumns(draft))

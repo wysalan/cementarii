@@ -74,7 +74,10 @@ const images = computed(() =>
 const assets = provideEditorAssets(images);
 const review = provideSourceReview(state);
 const saving = ref(false);
-const busy = computed(() => saving.value || assets.converting.size > 0);
+const publishing = ref(false);
+/** 完成後會以伺服器的內容取代整份表單，期間不能編輯 */
+const locked = computed(() => saving.value || publishing.value);
+const busy = computed(() => locked.value || assets.converting.size > 0);
 
 function apply(data: T, newHash?: string) {
   assets.clear();
@@ -209,7 +212,6 @@ const statusBadge = computed(() => {
     variant: "subtle",
   } as const;
 });
-const publishing = ref(false);
 /** confirm：檢查只有警告時，確認後再發布 */
 async function togglePublish(confirm = false) {
   publishing.value = true;
@@ -310,7 +312,7 @@ const tabs = computed(() => [
       </div>
     </template>
     <UAlert v-if="loadError" color="error" :title="loadError" />
-    <div v-else-if="state" :inert="saving" class="pb-24 md:pb-0 flex flex-col gap-5 min-w-0">
+    <div v-else-if="state" :inert="locked" class="pb-24 md:pb-0 flex flex-col gap-5 min-w-0">
       <div class="flex flex-col gap-3 lg:flex-row lg:justify-between lg:items-center">
         <UButton
           :to="listPath"

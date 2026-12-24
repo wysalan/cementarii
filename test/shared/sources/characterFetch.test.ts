@@ -198,6 +198,93 @@ test("比對：一樣的不列出，新項目與內容不同的項目分開列�
   assert.equal(plan.stories.items.length, 0);
 });
 
+const named = (
+  kind: "passive" | "constellation",
+  sortOrder: number,
+  name: string,
+  { icon = `icon-${name}`, isEnhanced = false, description = name } = {},
+) => {
+  const a = { ...ability(kind, sortOrder, description), icon, isEnhanced };
+  a.i18n["zh-TW"].name = name;
+  return a;
+};
+/** 全部採用預設選項，回傳套用後的技能 */
+function fetchAbilities(
+  current: CharacterDraft["abilities"],
+  incoming: CharacterDraft["abilities"],
+) {
+  const draft = { ...character(), abilities: current };
+  const plan = planCharacterFetch(draft, { yatta: { abilities: incoming } });
+  const next = applyCharacterFetch(draft, plan, defaultChoice(plan));
+  return next.abilities.map((a) => [
+    a.sortOrder,
+    a.i18n["zh-TW"].name + (a.isEnhanced ? "+" : ""),
+    a.i18n["zh-TW"].description,
+  ]);
+}
+
+test("固有天賦以名稱對應：保留手動新增的項目與手動排序", () => {
+  const p1 = named("passive", 1, "甲");
+  const p2 = named("passive", 2, "乙");
+  assert.deepEqual(
+    fetchAbilities([p1, named("passive", 2, "自訂"), { ...p2, sortOrder: 3 }], [p1, p2]),
+    [
+      [1, "甲", "甲"],
+      [2, "自訂", "自訂"],
+      [3, "乙", "乙"],
+    ],
+  );
+  // 順序相反，只更新內容
+  assert.deepEqual(
+    fetchAbilities(
+      [
+        { ...p2, sortOrder: 1 },
+        { ...p1, sortOrder: 2 },
+      ],
+      [named("passive", 1, "甲", { description: "新" }), p2],
+    ),
+    [
+      [1, "乙", "乙"],
+      [2, "甲", "新"],
+    ],
+  );
+  // 新天賦的位置已經有手動新增的項目
+  assert.deepEqual(fetchAbilities([p1, named("passive", 2, "自訂")], [p1, p2]), [
+    [1, "甲", "甲"],
+    [2, "自訂", "自訂"],
+    [3, "乙", "乙"],
+  ]);
+});
+
+test("來源改名時以圖示對應；加強版跟著原版的順序", () => {
+  const old = named("passive", 2, "舊名", { icon: "same" });
+  assert.deepEqual(
+    fetchAbilities(
+      [named("passive", 1, "自訂"), old],
+      [
+        named("passive", 1, "新名", { icon: "same" }),
+        named("passive", 1, "新名", { icon: "same", isEnhanced: true }),
+      ],
+    ),
+    [
+      [1, "自訂", "自訂"],
+      [2, "新名", "新名"],
+      [2, "新名+", "新名"],
+    ],
+  );
+});
+
+test("命之座的佔位資料依位置換成正式資料", () => {
+  const all = [1, 2, 3, 4, 5, 6];
+  const locked = all.map((n) => named("constellation", n, "異界之星", { icon: "Lock" }));
+  const real = all.map((n) => named("constellation", n, `命座${n}`));
+  assert.deepEqual(
+    fetchAbilities(locked, real),
+    all.map((n) => [n, `命座${n}`, `命座${n}`]),
+  );
+  assert.deepEqual(fetchAbilities(real, real).length, 6);
+});
+
 test("套用：沒勾的項目維持目前，目前才有的項目保留，依順序排列", () => {
   const current = character();
   current.abilities.push(ability("constellation", 1, "只有資料庫有"));
