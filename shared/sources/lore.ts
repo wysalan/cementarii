@@ -86,20 +86,13 @@ export const mergeVoicelines = (d: LoreDiff<Voiceline>, picked: Set<string>) =>
  * 挑選時整篇換成 Yatta 的內容（會蓋掉手動修改），沒挑選的維持原樣
  */
 export function diffStories(current: Story[], generated: Story[]): LoreDiff<Story> {
-  // 先以標題對應；對應不到時，同一位置的故事也沒有對應到別篇，就視為同一篇（標題被改過）
-  const used = new Set<number>();
-  const match: (number | undefined)[] = generated.map((g) => {
-    const j = current.findIndex((c, ci) => !used.has(ci) && c.title === g.title);
-    if (j < 0) return undefined;
-    used.add(j);
-    return j;
-  });
-  generated.forEach((_, i) => {
-    if (match[i] === undefined && i < current.length && !used.has(i)) {
-      match[i] = i;
-      used.add(i);
-    }
-  });
+  // 只看標題與內容，不看位置：同一位置的可能是手動新增的故事，不能當成標題被改過而覆蓋
+  const match = matchItems(
+    current,
+    generated,
+    (s) => s.title,
+    (s) => s.text,
+  );
   const items = generated.flatMap((g, i) => {
     const j = match[i];
     if (j === undefined) return [{ id: String(i + 1), label: `新增 ${g.title}` }];
