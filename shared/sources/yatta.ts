@@ -1,13 +1,9 @@
 import { StorySchema, VoicelineSchema } from "./schemas";
 import { emptyToNull, required, yattaText } from "./text";
 
-/**
- * Yatta API 的 data；腳本另外包一層本機快取。
- * fresh：加上查詢參數避開 Cloudflare 的快取（快取可能停在好幾天前，列表會缺剛實裝的項目）
- */
-export async function fetchYatta(endpoint: string, lang = "cht", fresh = false): Promise<any> {
-  const query = fresh ? `?t=${Date.now()}` : "";
-  const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}${query}`);
+/** 清單和詳情都可能命中數天前的 CDN 快取，每次向 Yatta 發送請求時加上時間戳記。 */
+export async function fetchYatta(endpoint: string, lang = "cht"): Promise<any> {
+  const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}?t=${Date.now()}`);
   if (!res.ok)
     throw new Error(
       `Yatta ${lang === "cht" ? endpoint : `${lang}/${endpoint}`}：HTTP ${res.status}`,

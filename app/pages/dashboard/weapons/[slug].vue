@@ -76,7 +76,7 @@ const LABELS: Record<string, string> = {
   "i18n.zh-TW.effectDescription": "特效說明",
   "i18n.zh-TW.story": "故事",
 };
-const labelOf = (path: string) => LABELS[path] ?? path;
+const labelOf = (path: string) => (path === "releasedIn" ? "實裝版本" : (LABELS[path] ?? path));
 
 const COST_GROUPS = [{ label: "武器突破", stage: (s: number) => `第 ${s} 階`, max: 6 }];
 
@@ -106,11 +106,12 @@ const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
     :related="relatedOf"
     @saved="onSaved"
   >
-    <template #actions="{ state, isNew }">
+    <template #actions="{ state, isNew, defaults }">
       <AdminSourceFetch
         entity="weapons"
         noun="武器"
         :state="state"
+        :defaults="defaults"
         :is-new="isNew"
         :sections="sections"
         :section-of="sectionOf"

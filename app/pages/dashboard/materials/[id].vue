@@ -8,8 +8,20 @@ definePageMeta({ layout: "admin" });
 const route = useRoute();
 const id = computed(() => (route.params.id === "new" ? undefined : String(route.params.id)));
 
+const adminFetch = useAdminApi();
+const { data: versions, refresh: refreshVersions } = useAsyncData("admin-versions", () =>
+  adminFetch<{ items: { version: string }[] }>("versions", { query: { pageSize: 200 } }),
+);
+const onFocus = () => refreshVersions();
+onMounted(() => window.addEventListener("focus", onFocus));
+onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
+const versionItems = computed(() => [
+  { label: "未設定", value: "none" },
+  ...(versions.value?.items ?? []).map((v) => ({ label: v.version, value: v.version })),
+]);
 const empty = (): MaterialDraft => ({
   id: 0,
+  releasedIn: null,
   category: "AVATAR_MATERIAL",
   rarity: 1,
   icon: "",
@@ -19,6 +31,7 @@ const empty = (): MaterialDraft => ({
 
 const labels: Record<string, string> = {
   id: "ID",
+  releasedIn: "實裝版本",
   category: "分類",
   rarity: "稀有度",
   icon: "圖示",
@@ -47,11 +60,12 @@ const nullable = (v: string) => (v.trim() ? v : null);
     :empty="empty"
     :id-of="(m) => m.id"
   >
-    <template #actions="{ state, isNew }">
+    <template #actions="{ state, isNew, defaults }">
       <AdminSourceFetch
         entity="materials"
         noun="素材"
         :state="state"
+        :defaults="defaults"
         :is-new="isNew"
         :sections="[{ label: '素材', value: 'edit' }]"
         :section-of="() => 'edit'"
@@ -73,6 +87,14 @@ const nullable = (v: string) => (v.trim() ? v : null);
         </AdminSourceField>
         <AdminSourceField label="稀有度" name="rarity" required>
           <USelect v-model="state.rarity" :items="rarityItems" class="w-full" />
+        </AdminSourceField>
+        <AdminSourceField label="實裝版本" name="releasedIn">
+          <USelect
+            :model-value="state.releasedIn ?? 'none'"
+            :items="versionItems"
+            class="w-full"
+            @update:model-value="(v) => (state.releasedIn = v === 'none' ? null : String(v))"
+          />
         </AdminSourceField>
         <AdminSourceField label="類型文字" name="i18n.zh-TW.typeText" help="例如「角色天賦素材」">
           <UInput

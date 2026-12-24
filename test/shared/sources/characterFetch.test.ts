@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fetchContext, optionalTalentQuotes } from "../../../shared/sources/adapters";
+import {
+  fetchContext,
+  optionalTalentQuotes,
+  suggestedCharacterSlug,
+} from "../../../shared/sources/adapters";
 import type { CharacterDraft } from "../../../shared/admin/schemas";
 import {
   applyCharacterFetch,
@@ -79,6 +83,52 @@ function character(): CharacterDraft {
     outfits: [outfit(203500, true, "1.0"), outfit(203501, false, "4.3")],
   };
 }
+
+test("新增角色只比對非預設值，已存角色仍比對相同的欄位", () => {
+  const defaults = character();
+  defaults.gameId = 0;
+  defaults.rarity = 4;
+  defaults.bodyType = "girl";
+  defaults.stats.base.hp = 0;
+  const current = structuredClone(defaults);
+  current.stats.base.attack = 20;
+  const yatta = character();
+  yatta.weaponType = "bow";
+  yatta.stats.promotions = [{ maxLevel: 20, hp: 5, attack: 2, defense: 1, ascensionStat: 0 }];
+  defaults.stats.promotions = current.stats.promotions = [{ ...yatta.stats.promotions[0]!, hp: 0 }];
+  const plan = planCharacterFetch(current, { yatta }, defaults);
+  const saved = planCharacterFetch(current, { yatta });
+  for (const path of [
+    "gameId",
+    "weaponType",
+    "rarity",
+    "bodyType",
+    "stats.base.hp",
+    "stats.promotions",
+  ]) {
+    assert.equal(plan.fields.find((f) => f.path === path)?.status, "fill", path);
+    assert.equal(saved.fields.find((f) => f.path === path)?.status, "differ", path);
+  }
+  assert.equal(plan.fields.find((f) => f.path === "stats.base.attack")?.status, "differ");
+  const next = applyCharacterFetch(current, plan, defaultChoice(plan));
+  assert.equal(next.gameId, yatta.gameId);
+  assert.deepEqual(next.stats.promotions, yatta.stats.promotions);
+});
+
+test("新增角色時缺少英文名稱或查詢失敗，slug 留待匯入後補填", async (t) => {
+  const responses = [
+    Response.json({ data: { name: "Yumemizuki Mizuki" } }),
+    Response.json({ data: {} }),
+    Response.json({ data: { name: "未命名" } }),
+    new Response(null, { status: 404 }),
+  ];
+  const request = t.mock.method(globalThis, "fetch", async () => responses.shift()!);
+  assert.equal(await suggestedCharacterSlug("10000005-anemo"), "aether-anemo");
+  assert.equal(await suggestedCharacterSlug("10000007-hydro"), "lumine-hydro");
+  assert.equal(request.mock.callCount(), 0);
+  assert.equal(await suggestedCharacterSlug("10000109"), "yumemizuki-mizuki");
+  for (let i = 0; i < 3; i++) assert.equal(await suggestedCharacterSlug("10000109"), "");
+});
 
 test("HoYoWiki 下載或解析失敗時，引言留空並附上警告", async () => {
   for (const load of [

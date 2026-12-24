@@ -34,7 +34,7 @@ const emit = defineEmits<{ saved: [related: Related[]] }>();
 defineSlots<{
   default(props: { state: T; isNew: boolean; section: string }): unknown;
   /** 標題列的其他按鈕（例如從來源擷取） */
-  actions(props: { state: T; isNew: boolean }): unknown;
+  actions(props: { state: T; isNew: boolean; defaults?: T }): unknown;
 }>();
 
 const adminFetch = useAdminApi();
@@ -272,7 +272,7 @@ const tabs = computed(() => [
   <AdminPanel :title="title">
     <template #actions>
       <div class="flex items-center gap-2" :inert="saving">
-        <slot v-if="state" name="actions" :state="state" :is-new="isNew" />
+        <slot v-if="state" name="actions" :state="state" :is-new="isNew" :defaults="isNew ? original : undefined" />
         <AdminAssetsMissing v-if="state" :assets="images" />
         <UPopover v-if="changes.length">
           <UButton

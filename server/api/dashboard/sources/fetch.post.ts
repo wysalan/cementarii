@@ -1,3 +1,4 @@
+import { addRelease } from "../../../admin/releases";
 import { z } from "zod";
 import { versionDates } from "../../../admin/versionDates";
 import { fetchContext, isEntityKind, SOURCE_ADAPTERS } from "#shared/sources/adapters";
@@ -17,7 +18,14 @@ export default defineEventHandler(async (event) => {
   if (!adapters.length) throw createError({ statusCode: 400, message: "沒有可以擷取的來源" });
   let versions: ReturnType<typeof versionDates> | undefined;
   const ctx = fetchContext(refs, slug, () => (versions ??= versionDates(useAdminDb(event))));
-  const results = await Promise.allSettled(adapters.map((a) => a.fetch[entity]!(refs[a.id]!, ctx)));
+  const results = await Promise.allSettled(
+    adapters.map(async (a) => {
+      const ref = refs[a.id]!;
+      const draft = await a.fetch[entity]!(ref, ctx);
+      if (a.id === "yatta" && entity !== "characters") await addRelease(draft, entity, ref, ctx);
+      return draft;
+    }),
+  );
   return Object.fromEntries(
     adapters.map((a, i) => {
       const r = results[i]!;

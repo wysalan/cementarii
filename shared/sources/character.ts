@@ -267,6 +267,14 @@ export type YattaCharacterInput = {
   quotes?: (name: string) => Promise<Map<string, string>>;
 };
 
+/** 舊技能的引言已在描述末尾，新技能可能另外提供 descriptionQuote。 */
+export function appendTalentQuote(description: string, rawQuote?: string | null) {
+  const quote = yattaText(rawQuote)?.trim();
+  if (!quote || description.trimEnd().endsWith("</em>")) return description;
+  const formatted = quote.startsWith("<em>") ? quote : `<em>${quote}</em>`;
+  return `${description.trimEnd()}\n\n${formatted}`;
+}
+
 /** 只用 Yatta（與 HoYoWiki 的引言）產生整份角色資料，形狀與資料庫各表相同 */
 export async function yattaCharacterOf({
   slug,
@@ -384,7 +392,11 @@ export async function yattaCharacterOf({
         labelsByLevel: pickByLevel(split?.before),
       },
     };
-    return withEnhanced(base, yt, pick(split?.after), pickByLevel(split?.after));
+    const variants = withEnhanced(base, yt, pick(split?.after), pickByLevel(split?.after));
+    for (const { i18n } of variants) {
+      i18n.description = appendTalentQuote(i18n.description, yt.descriptionQuote);
+    }
+    return variants;
   };
   const plain = (kind: "passive" | "constellation") => (a: any, i: number) =>
     withEnhanced(
@@ -421,7 +433,7 @@ export async function yattaCharacterOf({
     ...passives.flatMap(plain("passive")),
     ...constellations.flatMap(plain("constellation")),
   ];
-  // Yatta 從伊法開始沒有戰技、爆發描述最後的 <em>「…」</em> 引言，改從 HoYoWiki 補上（依技能名稱對應）
+  // Yatta 仍缺少戰技或爆發引言時，依技能名稱從 HoYoWiki 補上。
   const withoutQuote = abilities.filter(
     (a) =>
       (a.kind === "elemental_skill" || a.kind === "elemental_burst") &&

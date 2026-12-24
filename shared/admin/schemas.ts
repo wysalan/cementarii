@@ -42,6 +42,7 @@ export const MATERIAL_CATEGORIES = {
 /** 素材（主鍵 id 是遊戲內部 ID，建立後不能修改） */
 export const materialDraft = z.object({
   id: z.number().int().positive(),
+  releasedIn: versionDraft.shape.version.nullable().optional(),
   category: z.enum(Object.keys(MATERIAL_CATEGORIES) as [keyof typeof MATERIAL_CATEGORIES]),
   rarity: z.number().int().min(1).max(5),
   icon: z.string().trim().min(1, "必填"),
@@ -268,6 +269,17 @@ export type ArtifactDraft = z.infer<typeof artifactDraft>;
 
 /** 列表查詢 */
 export const listQuery = z.object({
+  withCounts: z.literal("1").optional(),
+  rarity: z.coerce.number().int().min(1).max(5).optional(),
+  weaponType: z.enum(WEAPON_TYPES).optional(),
+  bodyType: z.enum(BODY_TYPES).optional(),
+  enhanced: z.enum(["yes", "no"]).optional(),
+  releasedIn: version.optional(),
+  substat: z.string().trim().optional(),
+  sources: z.enum(["missing", "known", "empty"]).optional(),
+  dated: z.enum(["yes", "no"]).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
   q: z.string().trim().optional(),
   category: z.string().optional(),
   status: z.enum(CONTENT_STATUSES).optional(),

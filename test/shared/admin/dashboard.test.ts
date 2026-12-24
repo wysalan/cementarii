@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { missingCharacterData } from "../../../shared/admin/dashboard";
 
-import { unusedGlossaryEntries } from "../../../shared/sources/glossary";
+import { resolveLink, unusedGlossaryEntries } from "../../../shared/sources/glossary";
+
+test("名詞別名忽略目標名稱前後的空白，空白目標不遮蔽其他對應", () => {
+  const glossary = {
+    linkToEffect: { 榮勳: " " },
+    linkToPassive: { 榮勳: "　煌夜的明威 " },
+  };
+  const types = new Map([["煌夜的明威", "passive"]]);
+  assert.deepEqual(resolveLink("榮勳", types, glossary), ["passive", "煌夜的明威"]);
+});
 
 test("名詞說明依別名追蹤巢狀效果，排除未被引用的循環與被技能名稱遮蔽的效果", () => {
   const unused = unusedGlossaryEntries(

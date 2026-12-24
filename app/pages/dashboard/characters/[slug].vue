@@ -7,11 +7,18 @@ const route = useRoute();
 const slug = computed(() => (route.params.slug === "new" ? undefined : String(route.params.slug)));
 
 const adminFetch = useAdminApi();
+const { data: suggestions, refresh: refreshSuggestions } = useLazyAsyncData(
+  () => `admin-character-suggestions-${slug.value ?? "new"}`,
+  () =>
+    adminFetch<{ codes: string[]; regions: string[] }>("character-suggestions", {
+      query: { exclude: slug.value },
+    }),
+);
 const { data: versionList, refresh: refreshVersions } = await useAsyncData("admin-versions", () =>
   adminFetch<{ items: { version: string }[] }>("versions", { query: { pageSize: 200 } }),
 );
-// 在其他分頁新增版本後，回到這頁時重新載入版本清單
-const onFocus = () => refreshVersions();
+// 回到這頁時同步其他分頁新增的版本、所屬代碼和地區。
+const onFocus = () => Promise.all([refreshVersions(), refreshSuggestions()]);
 onMounted(() => window.addEventListener("focus", onFocus));
 onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 const versions = computed(() => (versionList.value?.items ?? []).map((v) => v.version));
@@ -120,9 +127,10 @@ const onSaved = (related: { entity: string; data: unknown }[]) =>
     :related="relatedOf"
     @saved="onSaved"
   >
-    <template #actions="{ state, isNew }">
+    <template #actions="{ state, isNew, defaults }">
       <AdminCharacterFetch
         :state="state"
+        :defaults="defaults"
         :is-new="isNew"
         :sections="sections"
         :section-of="sectionOf"
@@ -144,6 +152,8 @@ const onSaved = (related: { entity: string; data: unknown }[]) =>
         :model-value="state"
         :is-new="isNew"
         :versions="versions"
+        :association-suggestions="suggestions?.codes ?? []"
+        :region-suggestions="suggestions?.regions ?? []"
       />
       <AdminCharacterStats v-else-if="section === 'stats'" v-model="state.stats" />
       <AdminCharacterAbilities

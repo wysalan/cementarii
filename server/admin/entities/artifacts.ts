@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, ilike, gte, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import * as t from "../../db/schema";
 import { artifactDraft, type ArtifactDraft } from "#shared/admin/schemas";
 import { ARTIFACT_SLOTS, type ArtifactSlot } from "#shared/sources/artifact";
@@ -67,8 +67,11 @@ export const artifacts: AdminEntity<string, ArtifactDraft, ArtifactListItem> = {
   parseId: (raw) => (/^[a-z0-9-]+$/.test(raw) ? raw : undefined),
   idOf: (draft) => draft.slug,
 
-  async list(db, { q, status, page, pageSize }) {
+  async list(db, { q, status, page, pageSize, rarity, releasedIn }) {
     const conditions: SQL[] = [];
+    if (rarity)
+      conditions.push(lte(t.artifactSets.minRarity, rarity), gte(t.artifactSets.maxRarity, rarity));
+    if (releasedIn) conditions.push(eq(t.artifactSets.releasedIn, releasedIn));
     if (status) conditions.push(eq(t.artifactSets.status, status));
     if (q) {
       const id = Number(q);

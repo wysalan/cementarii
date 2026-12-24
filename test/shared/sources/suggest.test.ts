@@ -12,6 +12,30 @@ import {
 const priority = (path: string): SourceId[] =>
   path.startsWith("i18n.") ? ["hoyowiki", "yatta"] : ["yatta", "hoyowiki"];
 
+test("新增武器匯入時只將非預設值標為差異，編輯既有武器仍正常比對", () => {
+  const defaults = {
+    id: 0,
+    weaponType: "sword",
+    rarity: 4,
+    stats: { base: { attack: 0 }, promotions: [{ maxLevel: 20, attack: 0 }] },
+  };
+  const current = structuredClone(defaults);
+  current.weaponType = "bow";
+  const yatta = {
+    id: 13501,
+    weaponType: "polearm",
+    rarity: 5,
+    stats: { base: { attack: 48 }, promotions: [{ maxLevel: 20, attack: 31 }] },
+  };
+  const fields = suggestFields(current, { yatta }, priority, "", defaults);
+  assert.deepEqual(
+    fields.filter((f) => f.status === "differ").map((f) => f.path),
+    ["weaponType"],
+  );
+  assert.deepEqual(applySuggestions(current, fields), yatta);
+  assert.ok(suggestFields(current, { yatta }, priority).every((f) => f.status === "differ"));
+});
+
 test("空欄位標成 fill，有值但不同的標成 differ，相同的不列出", () => {
   const current = { rarity: 5, icon: "", i18n: { "zh-TW": { name: "七七", title: "舊稱號" } } };
   const result = suggestFields(

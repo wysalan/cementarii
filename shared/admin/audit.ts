@@ -31,6 +31,12 @@ export const auditTime = (at: string) =>
 export const auditQuery = z
   .object({
     entity: z.string().optional(),
+    action: z
+      .enum(
+        Object.keys(auditActions) as [keyof typeof auditActions, ...(keyof typeof auditActions)[]],
+      )
+      .optional(),
+    actor: z.string().trim().optional(),
     id: z.string().optional(),
     logId: z.coerce.number().int().positive().optional(),
     from: z.iso.date().optional(),

@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, ilike, isNull, or, sql, type SQL } from "drizzle-orm";
 import * as t from "../../db/schema";
 import { weaponDraft, type WeaponDraft } from "#shared/admin/schemas";
 import { assertMaterialsExist, bannersOf } from "../costs";
@@ -53,8 +53,14 @@ export const weapons: AdminEntity<string, WeaponDraft, WeaponListItem> = {
   parseId: (raw) => (/^[a-z0-9-]+$/.test(raw) ? raw : undefined),
   idOf: (draft) => draft.slug,
 
-  async list(db, { q, category, status, page, pageSize }) {
+  async list(db, { q, category, status, page, pageSize, rarity, releasedIn, substat }) {
     const conditions: SQL[] = [];
+    if (rarity) conditions.push(eq(t.weapons.rarity, rarity));
+    if (releasedIn) conditions.push(eq(t.weapons.releasedIn, releasedIn));
+    if (substat)
+      conditions.push(
+        substat === "none" ? isNull(t.weapons.substatType) : eq(t.weapons.substatType, substat),
+      );
     if (category) conditions.push(eq(t.weapons.weaponType, category as WeaponDraft["weaponType"]));
     if (status) conditions.push(eq(t.weapons.status, status));
     if (q) {

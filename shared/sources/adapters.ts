@@ -1,6 +1,6 @@
 // 各來源的 adapter：搜尋候選項目、擷取成和表單相同結構的部分資料（只用 fetch，Worker 與腳本都能用）
 import { MATERIAL_CATEGORIES, type MaterialDraft } from "../admin/schemas";
-import { travelerOf, type VersionDate, yattaCharacterOf } from "./character";
+import { TRAVELER_IDS, travelerOf, type VersionDate, yattaCharacterOf } from "./character";
 import { characterDraftOf, type FetchedCharacter } from "./characterFetch";
 import { yattaArtifactOf, yattaArtifactStories } from "./artifact";
 import {
@@ -97,6 +97,7 @@ type YattaListItem = {
   rank?: number;
   type?: string; // 武器類型代碼
   isWeaponSkin?: boolean;
+  route?: string;
 };
 
 const yattaLists = Object.fromEntries(
@@ -113,6 +114,10 @@ const yattaLists = Object.fromEntries(
   ]),
 ) as Record<EntityKind, () => Promise<YattaListItem[]>>;
 
+export async function yattaListItem(entity: EntityKind, ref: string) {
+  return (await yattaLists[entity]()).find((x) => String(x.id) === ref);
+}
+
 const yattaSearch = (entity: EntityKind) => async (query: string) =>
   (await yattaLists[entity]())
     // 武器外觀（例如「星鋒劍·源光」）不是獨立的武器
@@ -126,6 +131,15 @@ const yattaSearch = (entity: EntityKind) => async (query: string) =>
       note: x.rank ? `${x.rank}★・${x.id}` : String(x.id),
     }));
 
+/** 新增角色時盡量預填 slug，英文資料不完整仍可先匯入繁中資料。 */
+export async function suggestedCharacterSlug(ref: string) {
+  const [id, element] = ref.split("-");
+  const variant = Object.entries(TRAVELER_IDS).find(([, gameId]) => gameId === Number(id))?.[0];
+  if (variant && element) return `${variant}-${element}`;
+  const en = await fetchYatta(`avatar/${Number(id)}`, "en").catch(() => undefined);
+  return typeof en?.name === "string" ? slugOf(en.name) : "";
+}
+
 export const yattaAdapter: SourceAdapter = {
   id: "yatta",
   search: {
@@ -137,14 +151,7 @@ export const yattaAdapter: SourceAdapter = {
   fetch: {
     async characters(ref, ctx) {
       const gameId = Number(ref.split("-")[0]);
-      // 新增時還沒有 slug：由英文名稱產生（旅行者不會新增，要先填）
-      let slug = ctx.slug;
-      if (!slug) {
-        if (ref.includes("-")) throw new Error("旅行者要先填 slug 才能擷取");
-        const en = await fetchYatta(`avatar/${gameId}`, "en").catch(() => undefined);
-        if (!en?.name) throw new Error("Yatta 還沒有這位角色的英文資料，請先手動填 slug");
-        slug = slugOf(en.name);
-      }
+      const slug = ctx.slug || (await suggestedCharacterSlug(ref));
       const traveler = travelerOf(slug);
       const [avatar, fetter, versions] = await Promise.all([
         fetchYatta(`avatar/${traveler ? `${gameId}-${traveler.element}` : gameId}`),
@@ -172,7 +179,7 @@ export const yattaAdapter: SourceAdapter = {
         : null;
       const { notes, ...w } = yattaWeaponOf({
         y,
-        typeCode: list.find((x) => x.id === id)?.type ?? "",
+        typeCode: list.find((x) => Number(x.id) === id)?.type ?? "",
         story,
       });
       return {
@@ -222,7 +229,7 @@ export const yattaAdapter: SourceAdapter = {
 /** 新增時由 Yatta 的英文名稱產生 slug（與既有的武器、聖遺物全部相符） */
 async function englishSlug(endpoint: string) {
   const en = await fetchYatta(endpoint, "en").catch(() => undefined);
-  if (!en?.name) throw new Error("Yatta 還沒有英文資料，請先手動填 slug");
+  if (!en?.name) return "";
   return slugify(en.name);
 }
 

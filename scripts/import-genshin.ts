@@ -2,7 +2,7 @@
 //
 // 執行方式與各指令的說明見 HELP（pnpm tsx --env-file=.env scripts/import-genshin.ts --help）
 //
-// 轉換規則在 shared/sources/，後台的擷取也用同一套；武器、聖遺物沒有實裝時間，實裝版本預設是資料庫中最新的版本
+// 轉換規則在 shared/sources/，後台的擷取也用同一套；武器、聖遺物與素材優先採用 Yatta 更新紀錄，再查 Wiki
 //
 // 需要手動補的部分（新角色才有，舊角色的 Yatta 文字本身就有）：
 // - 戰技、爆發描述最後的 <em>「…」</em> 引言（Yatta 從伊法開始沒有提供）：會用 hoyowikiQuotes 從 HoYoWiki 補上，
@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getTableName, inArray, sql, TransactionRollbackError } from "drizzle-orm";
 import { db, closeDb } from "./_db";
+import { fetchChangelog, resolveRelease, type Changelog } from "../shared/sources/releases";
 import { versionDates } from "../server/admin/versionDates";
 import * as t from "../server/db/schema";
 import type { CharacterImages, Glossary, Story, Voiceline } from "../server/db/schema/types";
@@ -76,7 +77,7 @@ const HELP = `從 Yatta API 產生資料，寫入 DATABASE_URL 指向的資料�
     匯入 Yatta 收錄、資料庫還沒有的角色、武器、聖遺物（已存在的完全不會被動到）
     - 用到但資料庫還沒有的素材會一併寫入；寫入成功後下載新內容中 R2 還沒有的圖片
     - --slugs 中已在資料庫或拼錯的 slug 會被忽略並列出；slug 由英文名稱產生
-    - 武器、聖遺物的實裝版本預設是資料庫中最新的版本，不對的話用 --released-in 指定
+    - 武器、聖遺物的實裝版本依序查 Yatta 和 Wiki，可用 --released-in 指定
 
 同步會隨版本增加的內容
   --sync-voicelines | --sync-stories | --sync-lore | --sync-abilities | --sync-outfits [--slugs=a,b] [--refresh]
@@ -137,7 +138,9 @@ const REFINEMENT_OVERRIDES: Record<number, { r1: string[]; r1Missing?: string }>
 
 /** 把 Yatta 武器 R1 的特效說明換成 R2 的，讓各階的標色文字數量一致（R1 的數值之後由 REFINEMENT_OVERRIDES 換回） */
 function withR2AsR1(y: any) {
-  const [key, affix] = Object.entries(y.affix as Record<string, { upgrade: Record<string, string> }>)[0]!;
+  const [key, affix] = Object.entries(
+    y.affix as Record<string, { upgrade: Record<string, string> }>,
+  )[0]!;
   const [r1, r2] = Object.keys(affix.upgrade);
   return {
     ...y,
@@ -171,7 +174,7 @@ let yattaQueue: Promise<unknown> = Promise.resolve();
 /** 一次只送一個 Yatta 請求，每次間隔 1 秒，避免造成對方負擔；本機已有快取，所以一律避開 Cloudflare 的快取 */
 function yattaRequest(endpoint: string, lang: string): Promise<any> {
   const run = yattaQueue.then(async () => {
-    const data = await fetchYatta(endpoint, lang, true);
+    const data = await fetchYatta(endpoint, lang);
     await new Promise((r) => setTimeout(r, 1000));
     return data;
   });
@@ -375,14 +378,27 @@ function buildArtifactFactory() {
 
 // ---------- 素材 ----------
 
+let changes: Promise<Changelog> | undefined;
+async function lookupRelease(kind: "weapons" | "artifacts" | "materials", id: number) {
+  changes ??= db.query.gameVersions
+    .findFirst({ orderBy: (v, { desc }) => [desc(v.major), desc(v.minor)] })
+    .then((row) => fetchChangelog(row?.version ?? "latest").catch(() => ({})));
+  return resolveRelease(await changes, kind, String(id)).catch(() => undefined);
+}
+
 /** 素材（只補資料庫缺少的）；格式與既有資料一致：zh-TW 有完整內容，en 只有名稱 */
 async function buildMaterial(id: number) {
   const m = yattaMaterialOf(id, await yatta(`material/${id}`));
   const en = await yatta(`material/${id}`, "en");
-  if (!m.category)
-    throw new Error(`素材 ${id}：Yatta 的類型「${m.typeText}」沒有對應的 category`);
+  if (!m.category) throw new Error(`素材 ${id}：Yatta 的類型「${m.typeText}」沒有對應的 category`);
   return {
-    row: { id, category: m.category, rarity: m.rarity, icon: m.icon },
+    row: {
+      id,
+      category: m.category,
+      rarity: m.rarity,
+      icon: m.icon,
+      releasedIn: (await lookupRelease("materials", id)) ?? null,
+    },
     i18n: [
       {
         materialId: id,
@@ -1462,6 +1478,7 @@ async function fillMissing(
   for (const id of [...materialIds].filter((id) => !knownMaterials.has(id)))
     materials.push(await buildMaterial(id));
 
+  for (const m of materials) noteVersion(m.row.releasedIn);
   const changed = plans.filter((p) => p.updates.length || p.inserts.length);
   console.log(`檢查 ${total} 筆，需要補的 ${changed.length} 筆：`);
   for (const p of changed) {
@@ -1661,16 +1678,12 @@ async function main() {
     weapons: only.has("weapons") ? pick(all.weapons, await existing("weapons")) : [],
     artifacts: only.has("artifacts") ? pick(all.artifacts, await existing("artifact_sets")) : [],
   };
-  // Yatta 沒有武器、聖遺物的實裝時間：預設是資料庫中最新的版本
-  const [latest] = await rows(
-    sql`select version from game_versions order by major desc, minor desc limit 1`,
-  );
-  const releasedIn = arg("released-in") ?? (latest?.version as string);
+  const overrideVersion = arg("released-in");
   console.log(
     `目標：角色 ${targets.characters.length}、武器 ${targets.weapons.length}、聖遺物 ${targets.artifacts.length}`,
   );
   if (targets.weapons.length || targets.artifacts.length)
-    console.log(`  武器、聖遺物的實裝版本：${releasedIn}（不對的話用 --released-in 指定）`);
+    console.log(`  武器、聖遺物的實裝版本：${overrideVersion ?? "自動查詢（Yatta、Wiki）"}`);
   for (const [name, items] of Object.entries(targets))
     if (items.length) console.log(`  ${name.padEnd(10)} ${items.map((x) => x.slug).join(", ")}`);
   // 指定了但沒有成為目標的 slug（已在資料庫、拼錯或被 --only 排除）
@@ -1702,9 +1715,20 @@ async function main() {
     return out;
   }
   const characters: BuiltCharacter[] = await buildAll(targets.characters, build.character);
-  const withVersion = <T extends { row: object }>(x: T) => ({ ...x, row: { ...x.row, releasedIn } });
-  const weapons = (await buildAll(targets.weapons, build.weapon)).map(withVersion);
-  const artifacts = (await buildAll(targets.artifacts, build.artifact)).map(withVersion);
+  async function withVersion<T extends { row: { id: number } }>(
+    kind: "weapons" | "artifacts",
+    x: T,
+  ) {
+    const releasedIn = overrideVersion ?? (await lookupRelease(kind, x.row.id));
+    if (!releasedIn) throw new SkipError("無法確認實裝版本，請以 --released-in 指定");
+    return { ...x, row: { ...x.row, releasedIn } };
+  }
+  const weapons = await buildAll(targets.weapons, async (slug, id) =>
+    withVersion("weapons", await build.weapon(slug, id)),
+  );
+  const artifacts = await buildAll(targets.artifacts, async (slug, id) =>
+    withVersion("artifacts", await build.artifact(slug, id)),
+  );
   if (skipped.length) console.log(`略過 ${skipped.length} 筆：\n  ${skipped.join("\n  ")}`);
 
   // 素材：資料庫沒有的，從 Yatta 補上
@@ -1747,6 +1771,7 @@ async function main() {
     if (c.row.enhancedIn) versions.add(c.row.enhancedIn);
     for (const o of c.outfits) if (o.releasedIn) versions.add(o.releasedIn);
   }
+  for (const m of materials) if (m.row.releasedIn) versions.add(m.row.releasedIn);
   for (const w of weapons) versions.add(w.row.releasedIn);
   for (const a of artifacts) versions.add(a.row.releasedIn);
   const versionRows = [...versions].map(versionRow);

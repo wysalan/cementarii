@@ -19,6 +19,7 @@ import { canonicalJson } from "#shared/sources/text";
  */
 const props = defineProps<{
   state: CharacterDraft;
+  defaults?: CharacterDraft;
   isNew: boolean;
   sections: { label: string; value: string }[];
   sectionOf: (path: string, state: CharacterDraft) => string;
@@ -120,7 +121,7 @@ async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
     const asked: Record<string, string> = { yatta, ...(hoyowiki ? { hoyowiki } : {}) };
     const res = await adminFetch<Record<string, FetchResult>>("sources/fetch", {
       method: "POST",
-      body: { entity: "characters", refs: asked, slug: props.state.slug || undefined },
+      body: { entity: "characters", refs: asked, slug: props.state.slug.trim() || undefined },
     });
     failures.value = Object.entries(res).flatMap(([source, r]) =>
       r.ok ? [] : [{ source, message: r.error }],
@@ -143,7 +144,11 @@ async function fetchAndPlan(yatta: string, hoyowiki: string | undefined) {
       failures.value.push({ source: "hoyowiki", message: res.yatta.notes.join("\n") });
     }
     refs.value = sources.hoyowiki ? { hoyowiki } : {};
-    plan.value = planCharacterFetch(JSON.parse(JSON.stringify(props.state)), sources);
+    plan.value = planCharacterFetch(
+      JSON.parse(JSON.stringify(props.state)),
+      sources,
+      props.defaults,
+    );
     if (!props.isNew) plan.value.fields = plan.value.fields.filter((f) => f.path !== "gameId");
     choice.value = defaultChoice(plan.value);
     return sources.yatta as (FetchedCharacter & { slug?: string }) | undefined;
@@ -178,7 +183,7 @@ async function fetchSelected(yatta: string, hoyowiki?: string) {
       plan.value,
       choice.value!,
     );
-    if (!next.slug && fetched?.slug) next.slug = fetched.slug;
+    if (!next.slug.trim()) next.slug = fetched.slug ?? "";
     next.sourceRefs = { ...next.sourceRefs, ...refs.value };
     // 實裝時間對應不到版本時留空，不沿用預設的最新版本
     const noVersion = fetched && !fetched.releasedIn;
@@ -197,6 +202,13 @@ async function fetchSelected(yatta: string, hoyowiki?: string) {
       title: "已填入表單",
       description: "請檢查各分頁（實裝版本、衣裝、素材消耗中要一併新增的素材）後再儲存。",
     });
+    if (!next.slug)
+      toast.add({
+        color: "warning",
+        title: "請補填網址代稱（slug）",
+        description: "來源無法自動產生代稱，請在「基本資料」填寫後再儲存。",
+        duration: 0,
+      });
     if (noVersion)
       toast.add({
         color: "warning",

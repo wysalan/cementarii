@@ -11,6 +11,17 @@ import { diffValues } from "#shared/admin/diff";
 definePageMeta({ layout: "admin" });
 const adminFetch = useAdminApi();
 const entity = ref("all");
+const action = ref("all");
+const actor = ref("");
+const actionItems = [
+  { label: "全部操作", value: "all" },
+  ...Object.entries(auditActions).map(([value, label]) => ({ value, label })),
+];
+const actorQuery = ref("");
+watch(actor, (v, _, cleanup) => {
+  const timer = setTimeout(() => (actorQuery.value = v.trim()), 280);
+  cleanup(() => clearTimeout(timer));
+});
 const from = ref("");
 const to = ref("");
 const invalid = computed(() => Boolean(from.value && to.value && from.value > to.value));
@@ -22,7 +33,7 @@ const options = [
 ];
 const entityName = (key: string) => options.find((o) => o.value === key)?.label ?? key;
 watch(
-  [entity, from, to],
+  [entity, action, actorQuery, from, to],
   () => {
     page.value = 1;
   },
@@ -35,6 +46,8 @@ const { data, status, refresh } = useAsyncData(
     return adminFetch<AuditSummary[]>("audit", {
       query: {
         summary: 1,
+        action: action.value === "all" ? undefined : action.value,
+        actor: actorQuery.value || undefined,
         entity: entity.value === "all" ? undefined : entity.value,
         from: from.value || undefined,
         to: to.value || undefined,
@@ -43,10 +56,11 @@ const { data, status, refresh } = useAsyncData(
       },
     });
   },
-  { watch: [entity, from, to, page] },
+  { watch: [entity, action, actorQuery, from, to, page] },
 );
 function reset() {
-  entity.value = "all";
+  entity.value = action.value = "all";
+  actor.value = actorQuery.value = "";
   from.value = to.value = "";
   page.value = 1;
 }
@@ -77,10 +91,18 @@ const changes = computed(() =>
 
 <template>
   <AdminPanel title="修改紀錄">
-    <div class="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-end">
-      <UFormField label="資料類別" class="col-span-2">
+    <div
+      class="grid grid-cols-1 gap-4 sm:flex sm:flex-wrap sm:items-end rounded-xl bg-default p-5 border border-default"
+    >
+      <UFormField label="資料類別">
         <USelect v-model="entity" :items="options" class="w-full sm:w-40" />
       </UFormField>
+      <UFormField label="操作"
+        ><USelect v-model="action" :items="actionItems" class="w-full sm:w-36"
+      /></UFormField>
+      <UFormField label="操作人"
+        ><UInput v-model="actor" placeholder="搜尋電子郵件" class="w-full"
+      /></UFormField>
       <UFormField label="開始日期"
         ><UInput v-model="from" type="date" :max="to || undefined" class="w-full"
       /></UFormField>
@@ -111,13 +133,13 @@ const changes = computed(() =>
         >
           <button
             type="button"
-            class="text-left w-full p-3 grid grid-cols-[1fr_auto] md:grid-cols-[12rem_6rem_1fr_1fr_auto] gap-x-3 gap-y-1 items-center hover:bg-elevated text-sm"
+            class="text-left w-full p-4 grid grid-cols-1 sm:grid-cols-[1fr_auto] xl:grid-cols-[12rem_6rem_1fr_1fr_auto] gap-x-4 gap-y-3 items-center hover:bg-elevated text-sm"
             @click="show(e)"
           >
             <span class="text-muted">{{ auditTime(e.at) }}</span>
             <UBadge class="justify-self-start" :label="auditActions[e.action]" variant="subtle" />
             <span class="font-medium break-all">{{ entityName(e.entity) }} · {{ e.entityId }}</span>
-            <span class="text-muted break-all max-md:row-start-3">{{ e.actor }}</span>
+            <span class="text-muted break-all max-sm:row-start-4">{{ e.actor }}</span>
             <span class="text-primary text-end">#{{ e.id }} 明細</span>
           </button>
         </li>

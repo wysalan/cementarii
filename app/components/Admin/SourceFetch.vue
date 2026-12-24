@@ -14,12 +14,14 @@ import {
 type Draft = {
   id: number;
   slug?: string;
+  releasedIn?: string | null;
   i18n: { "zh-TW": { name: string } };
 };
 const props = defineProps<{
   entity: "weapons" | "artifacts" | "materials";
   noun: string;
   state: Draft;
+  defaults?: Draft;
   isNew: boolean;
   sections: { label: string; value: string }[];
   sectionOf: (path: string) => string;
@@ -81,6 +83,8 @@ async function fetchAndPlan(ref: string) {
       JSON.parse(JSON.stringify(props.state)),
       { yatta: r.draft },
       () => ["yatta"],
+      "",
+      props.defaults,
     ).filter((f) => (props.isNew || f.path !== "id") && !SKIPPED.has(f.path.split(".")[0]!));
     picks.value = Object.fromEntries(fields.value.map((f) => [f.path, f.pick]));
     return r.draft;
@@ -137,13 +141,20 @@ async function fetchSelected(id: string) {
     }
     const n = next();
     if (!n.slug && typeof draft.slug === "string") n.slug = draft.slug;
+    if (
+      !draft.releasedIn &&
+      props.defaults &&
+      n.releasedIn === props.defaults.releasedIn &&
+      props.entity !== "materials"
+    )
+      n.releasedIn = "";
     emit("apply", n);
     toast.add({
       title: "已填入表單",
       description:
         props.entity === "materials"
           ? "請確認素材分類與圖示後再儲存。"
-          : `Yatta 沒有${props.noun}的實裝版本，請確認「實裝版本」後再儲存。`,
+          : `請確認${props.noun}的網址代稱與實裝版本後再儲存。`,
     });
     for (const note of notes.value)
       toast.add({ color: "warning", title: "需要手動處理", description: note, duration: 0 });

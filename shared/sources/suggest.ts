@@ -11,7 +11,7 @@ export type FieldSuggestion = {
   values: Partial<Record<SourceId, unknown>>;
   /** 預設採用的來源 */
   pick: SourceId;
-  /** fill：目前是空的；differ：目前有值但和來源不同 */
+  /** fill：目前為空或仍是新增表單的預設值；differ：已有其他值且和來源不同 */
   status: "fill" | "differ";
 };
 
@@ -38,6 +38,7 @@ export function suggestFields(
   sources: Partial<Record<SourceId, unknown>>,
   priority: (path: string) => SourceId[],
   path = "",
+  defaults?: unknown,
 ): FieldSuggestion[] {
   const provided = Object.entries(sources).filter(([, v]) => v !== undefined) as [
     SourceId,
@@ -54,6 +55,7 @@ export function suggestFields(
         Object.fromEntries(provided.map(([s, v]) => [s, (v as Record<string, unknown>)[k]])),
         priority,
         path ? `${path}.${k}` : k,
+        isPlainObject(defaults) ? defaults[k] : undefined,
       ),
     );
   }
@@ -65,7 +67,9 @@ export function suggestFields(
   if (!ids.length || ids.every((s) => same(values[s], current))) return [];
   const order = priority(path);
   const pick = order.find((s) => s in values) ?? ids.sort((a, b) => a.localeCompare(b))[0]!;
-  return [{ path, current, values, pick, status: isEmptyValue(current) ? "fill" : "differ" }];
+  // 預設值不算既有資料，仍保留 current 供使用者還原擷取前的表單。
+  const fill = isEmptyValue(current) || (defaults !== undefined && same(current, defaults));
+  return [{ path, current, values, pick, status: fill ? "fill" : "differ" }];
 }
 
 /** 依路徑設定值（中間的物件不存在時建立） */

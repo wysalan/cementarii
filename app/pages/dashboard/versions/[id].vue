@@ -20,6 +20,7 @@ const empty = (): VersionDraft => ({ version: "", releasedOn: null });
   >
     <template #default="{ state, isNew }">
       <AdminVersionFields :state="state" :is-new="isNew" />
+      <AdminVersionContent v-if="id" :version="id" />
     </template>
   </AdminEditor>
 </template>

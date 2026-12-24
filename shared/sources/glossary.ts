@@ -40,7 +40,7 @@ export function resolveLink(
     ["constellation", glossary?.linkToConstellation],
   ] as const;
   for (const [type, map] of aliases) {
-    const target = map?.[keyword];
+    const target = map && Object.hasOwn(map, keyword) ? map[keyword]?.trim() : undefined;
     if (target) return [type, target];
   }
   const type = linkTypeOf.get(keyword);

@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inferVersion, releasedAtOf } from "../../../shared/sources/character";
+import { appendTalentQuote, inferVersion, releasedAtOf } from "../../../shared/sources/character";
+
+test("技能引言：合併 Yatta 獨立欄位並保留引言內的換行", () => {
+  assert.equal(
+    appendTalentQuote("描述", "\\n\\n<i>第一行\\n第二行</i>"),
+    "描述\n\n<em>第一行\n第二行</em>",
+  );
+});
+
+test("技能引言：不重複附加舊版引言，缺少引言時保留原文", () => {
+  const original = "描述\n\n<em>原有引言</em>";
+  assert.equal(appendTalentQuote(original, "<i>原有引言</i>"), original);
+  assert.equal(appendTalentQuote("描述", null), "描述");
+});
 
 const versions = [
   { version: "5.3", releasedOn: "2025-01-01" },

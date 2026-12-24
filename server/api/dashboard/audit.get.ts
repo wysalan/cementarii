@@ -1,15 +1,15 @@
-import { and, desc, eq, gte, lt, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, ilike, lt, type SQL } from "drizzle-orm";
 import { auditQuery, auditRange } from "#shared/admin/audit";
 
 /** 全站列表只讀摘要，單筆歷史及展開明細才需要前後快照。 */
 export default defineEventHandler(async (event) => {
-  const { entity, id, logId, from, to, summary, limit, offset } = await getValidatedQuery(
-    event,
-    auditQuery.parse,
-  );
+  const { entity, id, logId, action, actor, from, to, summary, limit, offset } =
+    await getValidatedQuery(event, auditQuery.parse);
   const { since, until } = auditRange(from, to);
   const log = tables.adminAuditLog;
   const conditions: SQL[] = [];
+  if (action) conditions.push(eq(log.action, action));
+  if (actor) conditions.push(ilike(log.actor, `%${actor}%`));
   if (entity) conditions.push(eq(log.entity, entity));
   if (id) conditions.push(eq(log.entityId, id));
   if (logId) conditions.push(eq(log.id, logId));

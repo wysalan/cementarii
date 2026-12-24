@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { auditQuery, auditRange } from "../../../shared/admin/audit";
 
+test("修改紀錄可依操作及操作人篩選，只接受已定義的操作", () => {
+  const parsed = auditQuery.parse({ action: "publish", actor: " user@example.com " });
+  assert.equal(parsed.actor, "user@example.com");
+  assert.equal(parsed.action, "publish");
+  assert.equal(auditQuery.safeParse({ action: "other" }).success, false);
+});
+
 test("修改紀錄日期範圍包含台灣時間整個結束日，支援跨年和單邊篩選", () => {
   const range = auditRange("2026-12-31", "2026-12-31");
   assert.equal(range.since?.toISOString(), "2026-12-30T16:00:00.000Z");

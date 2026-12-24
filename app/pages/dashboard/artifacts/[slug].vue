@@ -58,6 +58,7 @@ const LABELS: Record<string, string> = {
   "i18n.zh-TW.bonus4pc": "4 件套效果",
 };
 function labelOf(path: string) {
+  if (path === "releasedIn") return "實裝版本";
   const m = /^pieces\.(\w+)(?:\.(.+))?$/.exec(path);
   if (!m) return LABELS[path] ?? path;
   const slot = SLOT_LABELS[m[1]!] ?? m[1]!;
@@ -78,11 +79,12 @@ function labelOf(path: string) {
     :section-of="(path) => sectionOf(path)"
     publishable
   >
-    <template #actions="{ state, isNew }">
+    <template #actions="{ state, isNew, defaults }">
       <AdminSourceFetch
         entity="artifacts"
         noun="聖遺物"
         :state="state"
+        :defaults="defaults"
         :is-new="isNew"
         :sections="sections"
         :section-of="sectionOf"

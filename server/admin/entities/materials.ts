@@ -1,4 +1,4 @@
-import { and, asc, count, eq, ilike, or, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, ilike, isNull, sql, or, type SQL } from "drizzle-orm";
 import * as t from "../../db/schema";
 import { materialDraft, type MaterialDraft } from "#shared/admin/schemas";
 import type { AdminEntity, Tx } from "../entity";
@@ -8,6 +8,7 @@ export type MaterialListItem = {
   name: string | null;
   category: string;
   rarity: number;
+  releasedIn: string | null;
   icon: string;
 };
 
@@ -37,8 +38,13 @@ export const materials: AdminEntity<number, MaterialDraft, MaterialListItem> = {
   },
   idOf: (draft) => draft.id,
 
-  async list(db, { q, category, page, pageSize }) {
+  async list(db, { q, category, page, pageSize, rarity, sources, releasedIn }) {
     const conditions: SQL[] = [];
+    if (releasedIn) conditions.push(eq(t.materials.releasedIn, releasedIn));
+    if (rarity) conditions.push(eq(t.materials.rarity, rarity));
+    if (sources === "missing") conditions.push(isNull(t.materialI18n.sources));
+    if (sources === "known") conditions.push(sql`cardinality(${t.materialI18n.sources}) > 0`);
+    if (sources === "empty") conditions.push(sql`cardinality(${t.materialI18n.sources}) = 0`);
     if (category) conditions.push(eq(t.materials.category, category));
     if (q) {
       const id = Number(q);
@@ -58,6 +64,7 @@ export const materials: AdminEntity<number, MaterialDraft, MaterialListItem> = {
           name: t.materialI18n.name,
           category: t.materials.category,
           rarity: t.materials.rarity,
+          releasedIn: t.materials.releasedIn,
           icon: t.materials.icon,
         })
         .from(t.materials)
@@ -82,6 +89,7 @@ export const materials: AdminEntity<number, MaterialDraft, MaterialListItem> = {
       id: m.id,
       category: m.category as MaterialDraft["category"],
       rarity: m.rarity,
+      releasedIn: m.releasedIn,
       icon: m.icon,
       sourceRefs: m.sourceRefs,
       i18n: {
@@ -109,6 +117,7 @@ export const materials: AdminEntity<number, MaterialDraft, MaterialListItem> = {
       id: draft.id,
       category: draft.category,
       rarity: draft.rarity,
+      releasedIn: draft.releasedIn,
       icon: draft.icon,
       sourceRefs: draft.sourceRefs,
     });
@@ -123,6 +132,7 @@ export const materials: AdminEntity<number, MaterialDraft, MaterialListItem> = {
       .set({
         category: draft.category,
         rarity: draft.rarity,
+        releasedIn: draft.releasedIn,
         icon: draft.icon,
         sourceRefs: draft.sourceRefs,
       })

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { storageConfig } from "@/site.config";
-import { ELEMENTS } from "#shared/admin/schemas";
 
 definePageMeta({ layout: "admin" });
 
@@ -16,50 +15,8 @@ type Item = {
 };
 
 const { t } = useI18n();
-const route = useRoute();
-const router = useRouter();
-const q = ref(String(route.query.q ?? ""));
-const element = ref(String(route.query.category ?? "all"));
-const status = ref(String(route.query.status ?? "all"));
-const page = ref(Number(route.query.page ?? 1));
-const PAGE_SIZE = 50;
-
-// 篩選條件寫進網址，返回列表時保留
-const query = computed(() => ({
-  q: q.value || undefined,
-  category: element.value === "all" ? undefined : element.value,
-  status: status.value === "all" ? undefined : status.value,
-  page: page.value > 1 ? page.value : undefined,
-}));
-watch(query, (v) => router.replace({ query: v }));
-watch([q, element, status], () => (page.value = 1));
-
-// 打字停下 300ms 後才查詢
-const debouncedQ = ref(q.value);
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(q, (v) => {
-  clearTimeout(timer);
-  timer = setTimeout(() => (debouncedQ.value = v), 300);
-});
-const adminFetch = useAdminApi();
-const { data, status: loading } = useAsyncData(
-  "admin-characters",
-  () =>
-    adminFetch<{ items: Item[]; total: number }>("characters", {
-      query: { ...query.value, q: debouncedQ.value || undefined, pageSize: PAGE_SIZE },
-    }),
-  { watch: [debouncedQ, element, status, page] },
-);
-
-const elementItems = [
-  { label: "全部元素", value: "all" },
-  ...ELEMENTS.map((e) => ({ label: t(`element.${e}`), value: e })),
-];
-const statusItems = [
-  { label: "全部狀態", value: "all" },
-  { label: "已發布", value: "published" },
-  { label: "草稿", value: "draft" },
-];
+const { data, status, loading, refresh, filters, options, page, pageSize, reset, versionError } =
+  useAdminList<Item>("characters");
 const columns = [
   { key: "icon", label: "頭像" },
   { key: "name", label: "名稱" },
@@ -84,19 +41,27 @@ const columns = [
     </template>
 
     <div class="flex flex-col gap-4">
-      <div class="flex flex-col sm:flex-row gap-2">
-        <UInput v-model="q" icon="i-lucide-search" placeholder="名稱或 slug" class="sm:w-64" />
-        <USelect v-model="element" :items="elementItems" class="sm:w-36" />
-        <USelect v-model="status" :items="statusItems" class="sm:w-36" />
-      </div>
-
+      <AdminFilters
+        :filters="filters"
+        :options="options"
+        :version-error="versionError"
+        placeholder="搜尋角色名稱、slug 或遊戲 ID"
+        @reset="reset"
+      />
+      <UAlert
+        v-if="status === 'error' && !loading"
+        title="無法載入角色列表"
+        color="error"
+        :actions="[{ label: '重新載入', onClick: () => refresh() }]"
+      />
       <AdminList
+        v-else
         v-model:page="page"
         :columns="[...columns]"
         :items="data?.items ?? []"
         :total="data?.total"
-        :page-size="PAGE_SIZE"
-        :loading="loading === 'pending'"
+        :page-size="pageSize"
+        :loading="loading"
         :to="(c) => `/dashboard/characters/${c.slug}`"
       >
         <template #cell-icon="{ item }">

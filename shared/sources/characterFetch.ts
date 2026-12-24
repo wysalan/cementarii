@@ -129,11 +129,14 @@ const PRIORITY: SourceId[] = ["yatta", "hoyowiki"];
 export function planCharacterFetch(
   current: CharacterDraft,
   sources: Partial<Record<SourceId, FetchedCharacter>>,
+  defaults?: CharacterDraft,
 ): CharacterFetchPlan {
   const fields = suggestFields(
     withoutItems(current),
     Object.fromEntries(Object.entries(sources).map(([id, d]) => [id, withoutItems(d)])),
     () => PRIORITY,
+    "",
+    defaults,
   );
   const y = sources.yatta;
   const lore = current.lore["zh-TW"];

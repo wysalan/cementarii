@@ -8,6 +8,7 @@ const links: NavigationMenuItem[] = [
   { label: "聖遺物", icon: "i-lucide-flower", to: "/dashboard/artifacts" },
   { label: "素材", icon: "i-lucide-gem", to: "/dashboard/materials" },
   { label: "遊戲版本", icon: "i-lucide-tag", to: "/dashboard/versions" },
+  { label: "版本匯入", icon: "i-lucide-import", to: "/dashboard/changelog" },
   { label: "修改紀錄", icon: "i-lucide-history", to: "/dashboard/audit" },
 ];
 

@@ -5,6 +5,8 @@ import {
   desc,
   eq,
   ilike,
+  isNotNull,
+  isNull,
   inArray,
   notExists,
   or,
@@ -195,15 +197,27 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
   parseId: (raw) => (/^[a-z0-9-]+$/.test(raw) ? raw : undefined),
   idOf: (draft) => draft.slug,
 
-  async list(db, { q, category, status, page, pageSize }) {
+  async list(
+    db,
+    { q, category, status, page, pageSize, rarity, weaponType, bodyType, releasedIn, enhanced },
+  ) {
     const conditions: SQL[] = [];
-    if (category)
+    if (rarity) conditions.push(eq(t.characters.rarity, rarity));
+    if (weaponType) conditions.push(eq(t.characters.weaponType, weaponType));
+    if (bodyType) conditions.push(eq(t.characters.bodyType, bodyType));
+    if (enhanced === "yes") conditions.push(isNotNull(t.characters.enhancedIn));
+    if (enhanced === "no") conditions.push(isNull(t.characters.enhancedIn));
+    if (releasedIn) conditions.push(eq(t.characters.releasedIn, releasedIn));
+    if (category === "none") conditions.push(isNull(t.characters.element));
+    else if (category)
       conditions.push(eq(t.characters.element, category as CharacterDraft["element"] & string));
     if (status) conditions.push(eq(t.characters.status, status));
-    if (q)
+    if (q) {
+      const byText = or(ilike(t.characterI18n.name, `%${q}%`), ilike(t.characters.slug, `%${q}%`))!;
       conditions.push(
-        or(ilike(t.characterI18n.name, `%${q}%`), ilike(t.characters.slug, `%${q}%`))!,
+        Number.isSafeInteger(Number(q)) ? or(byText, eq(t.characters.gameId, Number(q)))! : byText,
       );
+    }
     const where = conditions.length ? and(...conditions) : undefined;
     const zhTW = and(
       eq(t.characterI18n.characterId, t.characters.id),

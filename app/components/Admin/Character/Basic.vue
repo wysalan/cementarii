@@ -2,7 +2,12 @@
 import { portraitAssetsOf } from "#shared/sources/assets";
 import { BODY_TYPES, ELEMENTS, WEAPON_TYPES, type CharacterDraft } from "#shared/admin/schemas";
 
-defineProps<{ isNew: boolean; versions: string[] }>();
+defineProps<{
+  isNew: boolean;
+  versions: string[];
+  associationSuggestions: string[];
+  regionSuggestions: string[];
+}>();
 const state = defineModel<CharacterDraft>({ required: true });
 const text = computed(() => state.value.i18n["zh-TW"]);
 
@@ -85,15 +90,33 @@ const VOICE_ACTORS = [
     <AdminSourceField label="體型" name="bodyType" required>
       <USelect v-model="state.bodyType" :items="bodyItems" class="w-full" />
     </AdminSourceField>
-    <AdminSourceField label="所屬代碼" name="association" help="例如 ASSOC_LIYUE" required>
-      <UInput v-model="state.association" class="w-full" />
+    <AdminSourceField label="所屬代碼" name="association" required>
+      <UInputMenu
+        v-model="state.association"
+        mode="autocomplete"
+        :items="associationSuggestions"
+        open-on-focus
+        placeholder="輸入所屬代碼或選用建議"
+        autocomplete="off"
+        :spellcheck="false"
+        class="w-full"
+      >
+        <template #empty>沒有符合的建議，可直接輸入代碼</template>
+      </UInputMenu>
     </AdminSourceField>
     <AdminSourceField label="地區" name="i18n.zh-TW.region">
-      <UInput
+      <UInputMenu
         :model-value="text.region ?? ''"
+        mode="autocomplete"
+        :items="regionSuggestions"
+        open-on-focus
+        placeholder="輸入地區或選用建議"
+        autocomplete="off"
         class="w-full"
         @update:model-value="(v) => (text.region = nullable(v))"
-      />
+      >
+        <template #empty>沒有符合的建議，可直接輸入地區</template>
+      </UInputMenu>
     </AdminSourceField>
     <AdminSourceField label="所屬" name="i18n.zh-TW.affiliation">
       <UInput
