@@ -9,7 +9,7 @@ function suggestions(values: (string | null)[]) {
 export default defineEventHandler(async (event) => {
   const { exclude } = getQuery(event);
   const { characters, characterI18n } = tables;
-  const rows = await useAdminDb(event)
+  const rows = await useDb(event)
     .selectDistinct({ code: characters.association, region: characterI18n.region })
     .from(characters)
     .leftJoin(

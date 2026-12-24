@@ -18,7 +18,7 @@ const input = versionDraft.pick({ version: true }).extend({
 // 每次請求只建立一筆，沿用後台的驗證、交易及修改紀錄，失敗可逐筆重試。
 export default defineEventHandler(async (event) => {
   const { version, kind, ref, slug, category } = await readValidatedBody(event, input.parse);
-  const db = useAdminDb(event);
+  const db = useDb(event);
   const existing = (await existingEntries(db, kind, [ref])).get(ref);
   if (existing) return { id: existing, created: false, notes: [] as string[] };
   const versions = await versionDates(db);

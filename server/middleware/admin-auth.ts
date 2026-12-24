@@ -3,6 +3,10 @@
 export default defineEventHandler(async (event) => {
   if (!isAdminPath(event.path)) return;
 
+  // Access 的 cookie 可能隨其他網站發出的請求送出，JWT 有效不代表請求來自後台頁面
+  if (!isTrustedRequest(event.method, getHeader(event, "origin"), getRequestHost(event)))
+    throw createError({ statusCode: 403, message: "請求來源不符" });
+
   if (import.meta.dev) {
     event.context.admin = { email: "dev@localhost" };
     return;

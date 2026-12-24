@@ -52,6 +52,22 @@ test("portraitAssetsOf：衣裝立繪從 lunaris 的 costume/ 擷取", () => {
   );
 });
 
+test("portraitAssetsOf：填的是遊戲內部名稱時，R2 路徑仍與前台使用的檔名相同", () => {
+  assert.deepEqual(
+    portraitAssetsOf({ icon: "UI_AvatarIcon_QinCostumeNew", gacha: "UI_Costume_QinCostumeNew" }),
+    [
+      {
+        target: "avatar-icon/UI_AvatarIcon_QinCostumeNew",
+        source: "avataricon/UI_AvatarIcon_QinCostumeNew",
+      },
+      {
+        target: "avatar-img/UI_Costume_QinCostumeNew",
+        source: "costume/UI_Costume_QinCostumeNew",
+      },
+    ],
+  );
+});
+
 test("characterAssets：略過空白的圖片，重複的只留一個", () => {
   const images = { icon: "UI_AvatarIcon_Danica", gacha: "UI_Gacha_AvatarImg_Danica" };
   const draft = {

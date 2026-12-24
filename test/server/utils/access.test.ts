@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
-import { isAdminPath, verifyAccessJwt } from "../../../server/utils/access";
+import { isAdminPath, isTrustedRequest, verifyAccessJwt } from "../../../server/utils/access";
 
 const TEAM = "https://example.cloudflareaccess.com";
 const AUD = "test-aud";
@@ -46,6 +46,22 @@ test("缺少 team domain 或 AUD 設定時一律拒絕", async () => {
   const token = await sign();
   await assert.rejects(verifyAccessJwt(token, { teamDomain: "", aud: AUD, keys }));
   await assert.rejects(verifyAccessJwt(token, { teamDomain: TEAM, aud: "", keys }));
+});
+
+test("寫入請求只接受本站頁面送出的", () => {
+  const host = "cementarii.net";
+  assert.equal(isTrustedRequest("GET", undefined, host), true);
+  assert.equal(isTrustedRequest("POST", "https://cementarii.net", host), true);
+  assert.equal(isTrustedRequest("PUT", "http://localhost:3000", "localhost:3000"), true);
+  for (const origin of [
+    undefined,
+    "null",
+    "https://evil.example",
+    "https://cementarii.net.evil.example",
+    "https://assets.cementarii.net",
+    "https://cementarii.net:8443",
+  ])
+    assert.equal(isTrustedRequest("POST", origin, host), false, String(origin));
 });
 
 test("isAdminPath 只比對 /dashboard 與 /api/dashboard 底下的路徑", () => {

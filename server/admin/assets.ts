@@ -54,7 +54,7 @@ export async function putAsset(
   target: string,
   bytes: Uint8Array,
   origin: string,
-  db: Tx = useAdminDb(event),
+  db: Tx = useDb(event),
 ) {
   validateImage(bytes);
   const bucket = bucketOf(event);

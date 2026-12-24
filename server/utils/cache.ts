@@ -27,14 +27,19 @@ export const API_CACHE = {
 export const apiCacheStorageKey = (path: string, locale: string) =>
   `${CACHE_BASE}:${CACHE_GROUP}:${CACHE_NAME}:${apiCacheKey(path, locale).replace(/\W/g, "")}.json`;
 
-/** 清除前台 API 的快取（所有語系），例如 `purgeApiCache(["/api/character", "/api/character/hu-tao"])` */
+/** 網站提供的語系（nuxt.config.ts 的 i18n.locales）。常用素材會牽涉數百個路徑，全部語系都清會超過 KV 單次請求的操作上限 */
+const PURGED_LOCALES = ["zh-TW"];
+
+/**
+ * 清除前台 API 的快取，例如 `purgeApiCache(["/api/character", "/api/character/hu-tao"])`。
+ * 呼叫時資料已經寫入，所以失敗只留下紀錄，不丟出錯誤
+ */
 export async function purgeApiCache(paths: string[]) {
   const storage = useStorage();
-  await Promise.all(
-    paths.flatMap((path) =>
-      tables.locale.enumValues.map((locale) =>
-        storage.removeItem(apiCacheStorageKey(path, locale)),
-      ),
-    ),
+  const keys = paths.flatMap((path) =>
+    PURGED_LOCALES.map((locale) => apiCacheStorageKey(path, locale)),
   );
+  const results = await Promise.allSettled(keys.map((key) => storage.removeItem(key)));
+  const failed = results.filter((r) => r.status === "rejected");
+  if (failed.length) console.error(`有 ${failed.length} 筆前台快取沒有清除`, failed[0]!.reason);
 }

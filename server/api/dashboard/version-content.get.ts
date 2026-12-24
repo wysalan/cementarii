@@ -42,7 +42,7 @@ const query = versionDraft.pick({ version: true });
 
 export default defineEventHandler(async (event) => {
   const { version } = await getValidatedQuery(event, query.parse);
-  const db = useAdminDb(event);
+  const db = useDb(event);
   const { characters, weapons, artifacts, outfits, banners, materials } = await loadVersionContent(
     db,
     version,

@@ -2,7 +2,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 import { missingCharacterData } from "#shared/admin/dashboard";
 
 export default defineEventHandler(async (event) => {
-  const db = useAdminDb(event);
+  const db = useDb(event);
   const t = tables;
 
   const [characters, weapons, artifacts, materials, rows] = await Promise.all([

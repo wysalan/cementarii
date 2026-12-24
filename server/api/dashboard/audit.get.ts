@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   if (logId) conditions.push(eq(log.id, logId));
   if (since) conditions.push(gte(log.at, since));
   if (until) conditions.push(lt(log.at, until));
-  const db = useAdminDb(event);
+  const db = useDb(event);
   const query =
     summary === "1"
       ? db.select({

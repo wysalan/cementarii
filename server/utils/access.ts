@@ -5,6 +5,12 @@ export type AccessIdentity = { email: string };
 /** 後台的頁面與 API：/dashboard、/api/dashboard 以及底下的路徑（不含 /dashboards 這類只是開頭相同的路徑） */
 export const isAdminPath = (path: string) => /^\/(?:api\/)?dashboard(?:[/?#]|$)/.test(path);
 
+/** 會寫入資料的請求必須來自本站的頁面。瀏覽器一定會附上 Origin，其他網站無法偽造 */
+export function isTrustedRequest(method: string, origin: string | undefined, host: string) {
+  if (method === "GET" || method === "HEAD") return true;
+  return !!origin && URL.canParse(origin) && new URL(origin).host === host;
+}
+
 const remoteKeys = new Map<string, JWTVerifyGetKey>();
 
 /** Access 的公鑰；同一個 isolate 共用，jose 會自行快取並在金鑰輪替時重新抓取 */

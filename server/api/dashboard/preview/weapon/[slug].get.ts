@@ -2,7 +2,7 @@
 export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, "slug")!;
   const lang = await getLocale(event);
-  const data = await loadWeaponView(useAdminDb(event), slug, lang, { drafts: true });
+  const data = await loadWeaponView(useDb(event), slug, lang, { drafts: true });
   if (!data) throw createError({ statusCode: 404, message: "找不到這筆資料" });
   return data;
 });

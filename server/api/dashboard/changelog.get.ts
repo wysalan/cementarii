@@ -7,7 +7,7 @@ import { versionDates } from "../../admin/versionDates";
 const query = versionDraft.pick({ version: true }).partial();
 export default defineEventHandler(async (event) => {
   const { version } = await getValidatedQuery(event, query.parse);
-  const db = useAdminDb(event);
+  const db = useDb(event);
   const log = await fetchChangelog(version ?? latestVersion(await versionDates(db))).catch(() => {
     throw createError({ statusCode: 502, message: "無法取得 Yatta 更新紀錄，請稍後重試。" });
   });

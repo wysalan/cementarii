@@ -39,8 +39,14 @@ export const relicAsset = (icon: string): ImageAsset => ({
   source: `artifacts/${icon}`,
 });
 
-/** 表單上的頭像或立繪（檔名是 R2 上的名稱） */
-export const portraitAssetsOf = (images: CharacterImages) => portraitAssets(lunarisImages(images));
+/** 表單上的頭像或立繪；前台直接用表單上的檔名，所以 R2 路徑不能再轉換 */
+export function portraitAssetsOf(images: CharacterImages): ImageAsset[] {
+  const [icon, gacha] = portraitAssets(lunarisImages(images));
+  return [
+    { ...icon!, target: `avatar-icon/${images.icon}` },
+    { ...gacha!, target: `avatar-img/${images.gacha}` },
+  ];
+}
 
 /** 角色表單用到的圖片：頭像、立繪、衣裝、技能圖示（空白的略過、路徑重複的只留一個） */
 export function characterAssets(draft: CharacterDraft): ImageAsset[] {

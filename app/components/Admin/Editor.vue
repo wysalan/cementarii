@@ -262,7 +262,11 @@ const tab = ref(sectionItems.value[0]!.value);
 function restore(snapshot: unknown, logId: number) {
   assets.clear();
   review.clear();
-  state.value = clone(snapshot as T);
+  const data = clone(snapshot as T);
+  // 還原不會改變發布狀態
+  if (original.value && "status" in original.value)
+    Object.assign(data, { status: original.value.status });
+  state.value = data;
   restoredFrom.value = logId;
   tab.value = sectionItems.value[0]!.value;
   toast.add({ title: `已載入 #${logId} 的內容`, description: "確認後按「儲存」才會寫入。" });

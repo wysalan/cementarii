@@ -63,6 +63,15 @@ async function writeAudit(
   });
 }
 
+/** 資料已經寫入，查詢要清除的路徑失敗時只留下紀錄，不讓前端誤以為沒有儲存 */
+async function purgeAfterCommit(paths: () => Promise<string[]>) {
+  try {
+    await purgeApiCache(await paths());
+  } catch (e) {
+    console.error("清除前台快取失敗", e);
+  }
+}
+
 /** 新增或更新整份資料：驗證表單與圖片 → 鎖定與比對 hash → 寫入資料、圖片及修改紀錄 → 清除快取 */
 export async function saveEntity(
   event: H3Event,
@@ -82,10 +91,14 @@ export async function saveEntity(
     .filter((r) => r.entity.name === "materials")
     .map((r) => r.draft as MaterialDraft);
   const images = await prepareImages(event, entity.name, draft, materials, body.images);
-  const db = useAdminDb(event);
-  // 已發布的資料要通過檢查才能儲存（警告不擋，回傳給前端提示）
+  const db = useDb(event);
+  // 已發布的資料要通過檢查才能儲存（警告不擋，回傳給前端提示）。
+  // 是否已發布以資料庫為準，表單的 status 可能來自還原的舊紀錄；transaction 內會再比對一次 hash
   let warnings: unknown[] = [];
-  if (id !== undefined && (draft as { status?: string }).status === "published") {
+  const current = id === undefined ? undefined : await loadEntity(event, entity, id);
+  if (current && current.hash !== body.hash)
+    throw createError({ statusCode: 409, message: "資料已在別處修改，請重新載入" });
+  if ((current?.data as { status?: string } | undefined)?.status === "published") {
     const issues = await checkDraft(event, entity, draft, materials, new Set(images.keys()));
     if (issues.some((i) => i.level === "error"))
       throw checkFailed(issues, "已發布的資料沒有通過檢查，不能儲存");
@@ -132,11 +145,13 @@ export async function saveEntity(
     return id;
   });
 
-  const paths = await entity.cachePaths(db, savedId);
-  const relatedPaths = await Promise.all(
-    related.map((r) => r.entity.cachePaths(db, r.entity.idOf(r.draft))),
-  );
-  await purgeApiCache([...new Set([...pathsBefore, ...paths, ...relatedPaths.flat()])]);
+  await purgeAfterCommit(async () => {
+    const paths = await Promise.all([
+      entity.cachePaths(db, savedId),
+      ...related.map((r) => r.entity.cachePaths(db, r.entity.idOf(r.draft))),
+    ]);
+    return [...new Set([...pathsBefore, ...paths.flat()])];
+  });
   return { ...(await loadEntity(event, entity, savedId)), warnings };
 }
 
@@ -150,7 +165,7 @@ export async function setEntityStatus(
   confirm = false,
 ) {
   if (!entity.setStatus) throw createError({ statusCode: 404, message: "這種資料沒有發布狀態" });
-  const db = useAdminDb(event);
+  const db = useDb(event);
   if (status === "published") {
     // 檢查的是目前儲存的內容；之後在 transaction 內再比對一次 hash，確保發布的就是檢查過的
     const current = await loadEntity(event, entity, id);
@@ -166,7 +181,7 @@ export async function setEntityStatus(
     const action = status === "published" ? "publish" : "unpublish";
     await writeAudit(tx, event, entity, id, action, before, await entity.load(tx, id));
   });
-  await purgeApiCache(await entity.cachePaths(db, id));
+  await purgeAfterCommit(() => entity.cachePaths(db, id));
   return loadEntity(event, entity, id);
 }
 
@@ -177,7 +192,7 @@ export async function deleteEntity(
   id: unknown,
   hash: string,
 ) {
-  const db = useAdminDb(event);
+  const db = useDb(event);
   // 刪除前先算好要清的快取（刪除後就查不到關聯了）
   const paths = await entity.cachePaths(db, id);
   await db.transaction(async (tx) => {
@@ -193,7 +208,7 @@ export async function deleteEntity(
 
 /** 取得整份資料與 hash */
 export async function loadEntity(event: H3Event, entity: AnyAdminEntity, id: unknown) {
-  const data = await entity.load(useAdminDb(event), id);
+  const data = await entity.load(useDb(event), id);
   if (data === undefined) throw createError({ statusCode: 404, message: "找不到資料" });
   return { data, hash: await snapshotHash(data) };
 }

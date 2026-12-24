@@ -59,7 +59,7 @@ export async function checkDraft(
   const rules = RULES[entity.name];
   if (!rules) return [];
   const d = draft as Draft;
-  const db = useAdminDb(event);
+  const db = useDb(event);
 
   const materialIds = [...new Set((d.costs ?? []).map((c) => c.materialId))];
   const [version, icons] = await Promise.all([

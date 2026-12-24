@@ -17,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const adapters = SOURCE_ADAPTERS.filter((a) => a.fetch[entity] && refs[a.id] !== undefined);
   if (!adapters.length) throw createError({ statusCode: 400, message: "沒有可以擷取的來源" });
   let versions: ReturnType<typeof versionDates> | undefined;
-  const ctx = fetchContext(refs, slug, () => (versions ??= versionDates(useAdminDb(event))));
+  const ctx = fetchContext(refs, slug, () => (versions ??= versionDates(useDb(event))));
   const results = await Promise.allSettled(
     adapters.map(async (a) => {
       const ref = refs[a.id]!;

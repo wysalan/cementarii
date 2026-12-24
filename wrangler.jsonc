@@ -27,11 +27,7 @@
   ],
   "hyperdrive": [
     {
-      "binding": "HYPERDRIVE",
-      "id": "c64e9be266b9467ba728116f2dc95fa5",
-    },
-    {
-      // 後台需要無快取，才不會在讀取時拿到舊資料
+      // 停用查詢快取：後台儲存後要立即讀到新資料，前台 API 另外用 KV 快取
       "binding": "HYPERDRIVE_NOCACHE",
       "id": "a620fc366bf840b8b19b2ea3a88fc7e1",
     },
