@@ -213,11 +213,14 @@ const outfitImgs = computed(() => ({
     </nav>
   </main>
   <main v-else>
-    <div class="container mx-auto pt-5 pb-10 px-4">
-      <div class="flex flex-col items-center" v-if="error?.status == 404">
-        <p>{{ t("character.notFound") }}</p>
-      </div>
-      <div class="flex flex-col items-center" v-else>
+    <UIErrorMessage
+      v-if="error?.status === 404"
+      :status="404"
+      :title="t('character.notFoundTitle')"
+      :description="t('character.notFound')"
+    />
+    <div v-else class="container mx-auto pt-5 pb-10 px-4">
+      <div class="flex flex-col items-center">
         <p>{{ t("common.error.server") }}</p>
         <p>{{ t("common.error.statusCode", { code: error?.status }) }}</p>
         <p>{{ t("common.error.statusText", { message: error?.statusText }) }}</p>

@@ -109,13 +109,16 @@ useSeoMeta({
     </div>
   </main>
   <main v-else>
-    <div class="container mx-auto pt-5 pb-10">
-      <p v-if="error?.status === 404" class="text-lg">目前無此素材資料</p>
-      <template v-else>
-        <p>{{ t("common.error.server") }}</p>
-        <p>{{ t("common.error.statusCode", { code: error?.status }) }}</p>
-        <p>{{ t("common.error.statusText", { message: error?.statusText }) }}</p>
-      </template>
+    <UIErrorMessage
+      v-if="error?.status === 404"
+      :status="404"
+      title="找不到素材"
+      description="目前無此素材資料"
+    />
+    <div v-else class="container mx-auto pt-5 pb-10">
+      <p>{{ t("common.error.server") }}</p>
+      <p>{{ t("common.error.statusCode", { code: error?.status }) }}</p>
+      <p>{{ t("common.error.statusText", { message: error?.statusText }) }}</p>
     </div>
   </main>
 </template>

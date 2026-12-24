@@ -152,11 +152,14 @@ const bonuses = computed(() => {
     </div>
   </main>
   <main v-else>
-    <div class="container mx-auto pt-5 pb-10 px-4">
-      <div class="flex flex-col items-center" v-if="error?.status == 404">
-        <p>{{ t("artifact.notFound") }}</p>
-      </div>
-      <div class="flex flex-col items-center" v-else>
+    <UIErrorMessage
+      v-if="error?.status === 404"
+      :status="404"
+      :title="t('artifact.notFoundTitle')"
+      :description="t('artifact.notFound')"
+    />
+    <div v-else class="container mx-auto pt-5 pb-10 px-4">
+      <div class="flex flex-col items-center">
         <p>{{ t("common.error.server") }}</p>
         <p>{{ t("common.error.statusCode", { code: error?.status }) }}</p>
         <p>{{ t("common.error.statusText", { message: error?.statusText }) }}</p>
