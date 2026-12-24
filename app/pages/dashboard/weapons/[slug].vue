@@ -11,8 +11,13 @@ const adminFetch = useAdminApi();
 const { data: versionList, refresh: refreshVersions } = await useAsyncData("admin-versions", () =>
   adminFetch<{ items: { version: string }[] }>("versions", { query: { pageSize: 200 } }),
 );
-// 在其他分頁新增版本後，回到這頁時重新載入版本清單
-const onFocus = () => refreshVersions();
+const newMaterials = useNewMaterials();
+newMaterials.recheck();
+// 回到這頁時同步其他分頁新增的版本和素材
+const onFocus = () => {
+  newMaterials.recheck();
+  return refreshVersions();
+};
 onMounted(() => window.addEventListener("focus", onFocus));
 onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 const versions = computed(() => (versionList.value?.items ?? []).map((v) => v.version));
@@ -81,7 +86,6 @@ const labelOf = (path: string) => (path === "releasedIn" ? "實裝版本" : (LAB
 const COST_GROUPS = [{ label: "武器突破", stage: (s: number) => `第 ${s} 階`, max: 6 }];
 
 // 素材消耗用到、資料庫還沒有的素材，儲存時一併新增
-const newMaterials = useNewMaterials();
 const relatedOf = (state: WeaponDraft) =>
   newMaterials
     .pendingOf(state.costs.map((c) => c.materialId).filter((id) => id > 0))

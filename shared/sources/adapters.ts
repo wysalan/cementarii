@@ -62,15 +62,15 @@ export function fetchContext(
 const SEARCH_LIMIT = 20;
 const LIST_TTL = 10 * 60 * 1000;
 
-/** 整份列表在記憶體裡快取一段時間，避免每次搜尋都重抓 */
-function cachedList<T>(load: () => Promise<T>) {
-  let cached: { at: number; value: Promise<T> } | undefined;
-  return () => {
-    if (!cached || Date.now() - cached.at > LIST_TTL) {
-      const value = load();
-      cached = { at: Date.now(), value };
-      value.catch(() => (cached = undefined));
-    }
+/**
+ * 整份列表在記憶體裡快取一段時間，避免每次搜尋都重抓。
+ * 只存抓到的結果，不存 Promise：Workers 的請求中斷時，它發出的 fetch 不會再有結果，等它的請求會一起卡住
+ */
+export function cachedList<T>(load: () => Promise<T>) {
+  let cached: { at: number; value: T } | undefined;
+  return async () => {
+    if (!cached || Date.now() - cached.at > LIST_TTL)
+      cached = { at: Date.now(), value: await load() };
     return cached.value;
   };
 }

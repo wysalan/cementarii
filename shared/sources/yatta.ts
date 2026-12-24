@@ -3,7 +3,9 @@ import { emptyToNull, required, yattaText } from "./text";
 
 /** 清單和詳情都可能命中數天前的 CDN 快取，每次向 Yatta 發送請求時加上時間戳記。 */
 export async function fetchYatta(endpoint: string, lang = "cht"): Promise<any> {
-  const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}?t=${Date.now()}`);
+  const res = await fetch(`https://gi.yatta.moe/api/v2/${lang}/${endpoint}?t=${Date.now()}`, {
+    signal: AbortSignal.timeout(15000),
+  });
   if (!res.ok)
     throw new Error(
       `Yatta ${lang === "cht" ? endpoint : `${lang}/${endpoint}`}：HTTP ${res.status}`,

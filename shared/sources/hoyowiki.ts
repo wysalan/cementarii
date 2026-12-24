@@ -52,7 +52,7 @@ export const hoyowikiEntryRequest = (entryPageId: string): HoyowikiRequest => ({
 
 /** 送出請求並取出 data；HTTP 錯誤或 retcode 不是 0 時丟出錯誤。腳本另外包一層本機快取 */
 export async function fetchHoyowiki({ url, init }: HoyowikiRequest): Promise<any> {
-  const res = await fetch(url, init);
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`HoYoWiki ${url}：HTTP ${res.status}`);
   const json = (await res.json()) as { retcode: number; message: string; data: unknown };
   if (json.retcode !== 0) throw new Error(`HoYoWiki ${url}：${json.message}`);

@@ -13,7 +13,7 @@ export type CostGroup = {
 
 const costs = defineModel<Cost[]>({ required: true });
 const props = defineProps<{ groups: CostGroup[] }>();
-const infoOf = useMaterialInfo();
+const { infoOf } = useMaterialInfo();
 const picking = ref(false);
 const selected = shallowRef<Cost>();
 function search(cost: Cost) {

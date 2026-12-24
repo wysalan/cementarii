@@ -43,6 +43,10 @@ export function findRelease(log: Changelog, version: string) {
   return entry;
 }
 
+/** 不收錄的武器：武器外觀（例如「星鋒劍·源光」）、「一心傳」任務中途的半成品（11419～11421） */
+export const isSkippedWeapon = (ref: string, item?: { isWeaponSkin?: boolean }) =>
+  !!item?.isWeaponSkin || [11419, 11420, 11421].includes(Number(ref));
+
 export async function releasePreview(db: Tx, log: Changelog, version: string) {
   const entry = findRelease(log, version);
   const [saved] = await db
@@ -55,6 +59,9 @@ export async function releasePreview(db: Tx, log: Changelog, version: string) {
       const existing = await existingEntries(db, kind, refs);
       type Item = { id: string | number; name: string; type?: string; isWeaponSkin?: boolean };
       const list = refs.length ? await fetchYatta(endpoints[kind]).catch(() => null) : null;
+      // 其他種類只是少了名稱；武器少了清單就分不出外觀
+      if (kind === "weapons" && refs.length && !list)
+        throw createError({ statusCode: 502, message: "無法取得 Yatta 武器清單，請稍後重試。" });
       const names = new Map(
         Object.values((list?.items ?? {}) as Record<string, Item>).map((row) => [
           String(row.id),
@@ -67,14 +74,13 @@ export async function releasePreview(db: Tx, log: Changelog, version: string) {
           kind === "materials" && item?.type
             ? (list?.types?.[item.type] as string | undefined)
             : undefined;
-        const skip =
-          kind === "weapons" && (item?.isWeaponSkin || [11419, 11420, 11421].includes(Number(ref)));
+        const skip = kind === "weapons" && isSkippedWeapon(ref, item);
         return {
           kind,
           ref,
           name: item?.name || `#${ref}`,
           existing: existing.get(ref) ?? null,
-          skip: !!skip,
+          skip,
           manualCategory: typeText && !yattaMaterialCategory(typeText) ? typeText : null,
         };
       });

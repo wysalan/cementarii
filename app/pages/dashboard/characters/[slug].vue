@@ -17,8 +17,13 @@ const { data: suggestions, refresh: refreshSuggestions } = useLazyAsyncData(
 const { data: versionList, refresh: refreshVersions } = await useAsyncData("admin-versions", () =>
   adminFetch<{ items: { version: string }[] }>("versions", { query: { pageSize: 200 } }),
 );
-// 回到這頁時同步其他分頁新增的版本、所屬代碼和地區。
-const onFocus = () => Promise.all([refreshVersions(), refreshSuggestions()]);
+const newMaterials = useNewMaterials();
+newMaterials.recheck();
+// 回到這頁時同步其他分頁新增的版本、所屬代碼、地區和素材。
+const onFocus = () => {
+  newMaterials.recheck();
+  return Promise.all([refreshVersions(), refreshSuggestions()]);
+};
 onMounted(() => window.addEventListener("focus", onFocus));
 onBeforeUnmount(() => window.removeEventListener("focus", onFocus));
 const versions = computed(() => (versionList.value?.items ?? []).map((v) => v.version));
@@ -103,7 +108,6 @@ const COST_GROUPS = [
 ];
 
 // 素材消耗用到、資料庫還沒有的素材，儲存時一併新增
-const newMaterials = useNewMaterials();
 const relatedOf = (state: CharacterDraft) =>
   newMaterials
     .pendingOf(state.costs.map((c) => c.materialId).filter((id) => id > 0))

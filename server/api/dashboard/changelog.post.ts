@@ -3,7 +3,7 @@ import { versionDraft, materialDraft, characterDraft } from "#shared/admin/schem
 import { fetchChangelog, releaseIds, resolveRelease } from "#shared/sources/releases";
 import { slugify } from "#shared/sources/text";
 import { fetchContext, yattaAdapter, yattaListItem, slugOf } from "#shared/sources/adapters";
-import { existingEntries, findRelease } from "../../admin/changelog";
+import { existingEntries, findRelease, isSkippedWeapon } from "../../admin/changelog";
 import { versionDates } from "../../admin/versionDates";
 import { saveEntity } from "../../admin/pipeline";
 import { entityByName } from "../../admin/registry";
@@ -36,6 +36,13 @@ export default defineEventHandler(async (event) => {
         ? `實裝版本為 ${resolved}，請改用該版本。`
         : "版本紀錄有歧義，請從編輯頁手動確認。",
     });
+  if (kind === "weapons") {
+    const item = await yattaListItem(kind, ref).catch((e: Error) => {
+      throw createError({ statusCode: 502, message: e.message });
+    });
+    if (isSkippedWeapon(ref, item))
+      throw createError({ statusCode: 400, message: "武器外觀與任務中途的武器不收錄" });
+  }
   const ctx = fetchContext({ yatta: ref }, undefined, async () => versions);
   const draft = await yattaAdapter.fetch[kind]!(ref, ctx).catch((e: Error) => {
     throw createError({ statusCode: 502, message: e.message });

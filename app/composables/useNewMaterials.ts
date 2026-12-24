@@ -8,7 +8,7 @@ type FetchResult = { ok: true; draft: Partial<MaterialDraft> } | { ok: false; er
  * 草稿放在 useState，素材消耗分頁與編輯頁共用
  */
 export function useNewMaterials() {
-  const infoOf = useMaterialInfo();
+  const { infoOf, recheck } = useMaterialInfo();
   const infoCache = useState<Record<number, MaterialInfo>>("admin-material-info", () => ({}));
   const drafts = useState<Record<number, MaterialDraft>>("admin-new-materials", () => ({}));
   const errors = useState<Record<number, string>>("admin-new-material-errors", () => ({}));
@@ -52,5 +52,5 @@ export function useNewMaterials() {
     }
   }
 
-  return { missingOf, pendingOf, drafts, errors, loading, load, saved };
+  return { missingOf, pendingOf, drafts, errors, loading, load, saved, recheck };
 }

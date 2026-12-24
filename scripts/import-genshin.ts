@@ -1791,6 +1791,9 @@ async function main() {
       outfitMap.set(key, o);
     }
   }
+  // Yatta 沒有旅行者的衣裝
+  for (const c of characters)
+    if (!c.outfits.length) console.warn(`警告：${c.row.slug} 沒有衣裝資料，匯入後要在後台手動新增`);
   const outfitList = [...outfitMap.values()];
   if (outfitList.length) {
     const current = await rows(sql`
@@ -1898,14 +1901,15 @@ async function main() {
           .insert(t.characterAbilityI18n)
           .values(c.abilities.map((a, i) => ({ ...a.i18n, abilityId: abilityIds[i]!.id })));
         await tx.insert(t.characterCosts).values(c.costs.map((m) => ({ ...m, characterId })));
-        await tx.insert(t.characterOutfits).values(
-          c.outfits.map((o) => ({
-            characterId,
-            outfitId: o.outfitId,
-            variant: o.variant,
-            isDefault: o.isDefault,
-          })),
-        );
+        if (c.outfits.length)
+          await tx.insert(t.characterOutfits).values(
+            c.outfits.map((o) => ({
+              characterId,
+              outfitId: o.outfitId,
+              variant: o.variant,
+              isDefault: o.isDefault,
+            })),
+          );
         count(t.characters, 1);
         count(t.characterI18n, 1);
         count(t.characterLore, 1);
