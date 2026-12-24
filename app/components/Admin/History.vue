@@ -46,6 +46,7 @@ const comparison = computed(() => {
       勾選一筆和目前的表單比較，勾選兩筆互相比較。還原只會把那個版本載入表單，確認後再儲存。
     </p>
     <p v-if="status === 'pending'" class="text-muted">載入中…</p>
+    <UAlert v-else-if="status === 'error'" color="error" title="無法載入歷史紀錄" />
     <p v-else-if="!entries?.length" class="text-muted">還沒有修改紀錄（匯入的資料沒有紀錄）。</p>
 
     <ul v-else class="flex flex-col divide-y divide-default border border-default rounded-lg">
@@ -58,7 +59,7 @@ const comparison = computed(() => {
         <span class="text-muted text-sm">#{{ e.id }}</span>
         <UBadge :label="ACTIONS[e.action]" variant="subtle" />
         <span class="text-sm">{{ formatTime(e.at) }}</span>
-        <span class="text-sm text-muted truncate">{{ e.actor }}</span>
+        <span class="text-sm text-muted break-all max-sm:basis-full">{{ e.actor }}</span>
         <UButton
           class="ms-auto"
           size="sm"

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
 import { MATERIAL_CATEGORIES } from "#shared/admin/schemas";
 
 definePageMeta({ layout: "admin" });
@@ -31,7 +30,7 @@ const columns = [
       <UButton
         to="/dashboard/materials/new"
         icon="i-lucide-plus"
-        label="新增"
+        label="新增素材"
         color="primary"
         variant="solid"
       />
@@ -62,12 +61,7 @@ const columns = [
         :to="(m) => `/dashboard/materials/${m.id}`"
       >
         <template #cell-icon="{ item }">
-          <img
-            :src="`${storageConfig.baseUrl}/item-icon/${item.icon}.webp`"
-            alt=""
-            class="size-10"
-            loading="lazy"
-          />
+          <AdminListIcon folder="item-icon" :icon="item.icon" />
         </template>
         <template #cell-category="{ item }">
           {{

@@ -34,7 +34,7 @@ function setSubstat(v: unknown) {
       <UInput v-model.number="stats.base.attack" type="number" step="any" class="w-full" />
     </AdminSourceField>
     <AdminSourceField label="攻擊力成長曲線" name="stats.curves.attack" required>
-      <UInput v-model="stats.curves.attack" class="w-full" />
+      <AdminCurveSelect v-model="stats.curves.attack" kind="attack" />
     </AdminSourceField>
     <AdminSourceField label="副詞條" name="substatType">
       <USelect
@@ -50,7 +50,7 @@ function setSubstat(v: unknown) {
         <UInput v-model.number="stats.base.substat" type="number" step="any" class="w-full" />
       </AdminSourceField>
       <AdminSourceField label="副詞條成長曲線" name="stats.curves.substat">
-        <UInput v-model="stats.curves.substat" class="w-full" />
+        <AdminCurveSelect v-model="stats.curves.substat" kind="substat" />
       </AdminSourceField>
     </template>
   </div>
@@ -71,7 +71,12 @@ function setSubstat(v: unknown) {
           <tr v-for="(p, i) in stats.promotions" :key="i">
             <td class="pe-2 text-muted">{{ i }}</td>
             <td class="pe-2 py-1">
-              <UInput v-model.number="p.maxLevel" type="number" size="sm" class="w-20" />
+              <USelect
+                v-model="p.maxLevel"
+                :items="[20, 40, 50, 60, 70, 80, 90]"
+                size="sm"
+                class="w-20"
+              />
             </td>
             <td class="pe-2 py-1">
               <UInput v-model.number="p.attack" type="number" step="any" size="sm" class="w-32" />

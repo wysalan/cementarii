@@ -25,13 +25,12 @@ const label = computed(() =>
       :color="missing.length ? 'warning' : 'info'"
       variant="soft"
       :label="label"
-      :ui="{ label: 'hidden sm:inline' }"
       :aria-label="label"
     />
     <template #content>
       <div class="flex flex-col gap-2 p-3 w-80 max-w-[90vw]">
         <p class="text-sm">按「儲存」才會寫入 R2。可點選圖片預覽或上傳替換。</p>
-        <ul class="text-xs font-mono text-muted max-h-64 overflow-y-auto">
+        <ul class="-mx-1 max-h-64 overflow-y-auto px-1 font-mono text-xs text-muted">
           <li
             v-for="a in props.assets.filter(
               (a) => assets.pending.has(a.target) || missing.includes(a),

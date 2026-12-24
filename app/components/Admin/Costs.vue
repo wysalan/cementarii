@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
 import { MATERIAL_CATEGORIES } from "#shared/admin/schemas";
 import { itemAsset } from "#shared/sources/assets";
 
@@ -79,7 +78,7 @@ const loadAll = () =>
     >
       <div class="flex flex-wrap items-center gap-2">
         <h3 class="font-semibold">將一併新增的素材</h3>
-        <span class="text-sm text-muted">資料庫還沒有這些素材，儲存角色時會一起新增</span>
+        <span class="text-sm text-muted">資料庫還沒有這些素材，儲存表單時會一起新增</span>
         <UButton
           v-if="missing.some((id) => !newMaterials.drafts.value[id])"
           icon="i-lucide-download"
@@ -132,19 +131,20 @@ const loadAll = () =>
       <div
         v-for="s in g.stages"
         :key="s.stage"
-        class="flex flex-col sm:flex-row gap-2 border-b border-default pb-2"
+        class="flex flex-col gap-2 rounded-xl border border-default px-4 pt-4 pb-2"
       >
-        <span class="text-sm text-muted sm:w-24 shrink-0 pt-1.5">{{ g.stage(s.stage) }}</span>
-        <div class="flex flex-col gap-1 min-w-0 flex-1">
-          <div v-for="{ c, index } in s.rows" :key="index" class="flex items-center gap-2">
-            <img
-              v-if="infoOf(c.materialId)"
-              :src="`${storageConfig.baseUrl}/item-icon/${infoOf(c.materialId)!.icon}.webp`"
-              alt=""
-              class="hidden sm:block size-8 shrink-0"
-            />
-            <div v-else class="hidden sm:block size-8 shrink-0" />
-            <UFormField :name="`costs.${index}.materialId`" class="w-20 sm:w-28 shrink-0">
+        <h4 class="text-sm text-muted font-medium">{{ g.stage(s.stage) }}</h4>
+        <div class="flex flex-col min-w-0">
+          <div
+            v-for="{ c, index } in s.rows"
+            :key="index"
+            class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 border-b border-default py-3 first:pt-0 lg:flex"
+          >
+            <UFormField
+              :name="`costs.${index}.materialId`"
+              label="素材 ID"
+              class="w-full lg:w-32 shrink-0"
+            >
               <UInput
                 v-model.number="c.materialId"
                 aria-label="素材 ID"
@@ -153,11 +153,19 @@ const loadAll = () =>
                 class="w-full"
               />
             </UFormField>
+            <div class="grid size-10 shrink-0 place-items-center">
+              <AdminListIcon
+                v-if="c.materialId > 0 && infoOf(c.materialId) !== undefined"
+                folder="item-icon"
+                :icon="infoOf(c.materialId)?.icon ?? null"
+                frame-class="size-8"
+              />
+            </div>
             <button
               type="button"
               aria-label="搜尋素材"
               :title="c.materialId ? materialLabel(c.materialId) : '搜尋素材'"
-              class="flex items-center gap-1 text-sm min-w-0 flex-1 text-start hover:text-primary"
+              class="col-span-2 min-h-10 flex items-center gap-2 rounded-lg bg-elevated p-2 text-sm min-w-0 flex-1 text-start hover:text-primary"
               @click="search(c)"
             >
               <UIcon name="i-lucide-search" class="shrink-0 size-4" /><span
@@ -173,30 +181,27 @@ const loadAll = () =>
                 {{ c.materialId ? materialLabel(c.materialId) : "搜尋素材" }}
               </span>
             </button>
-            <UFormField :name="`costs.${index}.count`" class="w-18 sm:w-24 shrink-0">
-              <UInput
-                v-model.number="c.count"
-                aria-label="數量"
-                type="number"
-                size="sm"
-                class="w-full"
-              />
+            <UFormField :name="`costs.${index}.count`" label="數量" class="w-36 shrink-0">
+              <AdminStepper v-model="c.count" :min="1" label="數量" />
             </UFormField>
             <UButton
               icon="i-lucide-x"
               size="xs"
               variant="ghost"
               color="neutral"
-              aria-label="移除"
+              class="size-10 justify-center justify-self-end"
+              aria-label="移除素材"
+              title="移除素材"
               @click="costs.splice(index, 1)"
             />
           </div>
           <UButton
             icon="i-lucide-plus"
-            label="素材"
+            label="新增素材"
             size="xs"
             variant="ghost"
-            class="self-start"
+            class="h-8 self-start"
+            :class="{ 'mt-2': s.rows.length }"
             @click="add(g.kind, s.stage)"
           />
         </div>

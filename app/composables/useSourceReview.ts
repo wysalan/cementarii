@@ -105,6 +105,8 @@ function createReview(state: Ref<object | undefined>) {
     if (item) {
       if (!value || typeof value !== "object") return;
       for (const k of Object.keys(item)) if (!(k in value)) Reflect.deleteProperty(item, k);
+      // 重選擷取內容時保留使用者調整過的技能順位。
+      if ("sortOrder" in item && "sortOrder" in value) value.sortOrder = item.sortOrder;
       Object.assign(item, value);
       if ("outfitId" in item && "isDefault" in item && item.isDefault) {
         for (const outfit of (state.value as CharacterDraft).outfits)

@@ -56,7 +56,7 @@ const sections = computed(() => [
     <template v-else>
       <section v-for="section in sections" :key="section.label">
         <h2 class="mb-3 font-semibold text-highlighted">{{ section.label }}</h2>
-        <div class="grid gap-4 md:grid-cols-3">
+        <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           <UCard v-for="g in section.groups" :key="g.label" class="min-w-0">
             <template #header>
               <div class="flex items-center justify-between gap-2">
@@ -67,7 +67,7 @@ const sections = computed(() => [
             <p v-if="!g.items.length" class="text-muted text-sm">沒有待處理項目</p>
             <ul v-else class="divide-y divide-default text-sm max-h-80 overflow-y-auto">
               <li v-for="d in g.items" :key="d.slug">
-                <NuxtLink :to="d.to" class="block py-2 break-words hover:text-primary">
+                <NuxtLink :to="d.to" class="block py-3 break-words hover:text-primary">
                   {{ d.name || d.slug }}
                   <span v-if="d.details" class="block text-muted text-xs mt-1">{{
                     d.details.join("、")

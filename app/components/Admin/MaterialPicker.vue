@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
 const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ pick: [id: number] }>();
 const adminFetch = useAdminApi();
@@ -80,7 +79,7 @@ function pick(m: Material) {
             type="button"
             @click="pick(m)"
           >
-            <img :src="`${storageConfig.baseUrl}/item-icon/${m.icon}.webp`" alt="" class="size-9" />
+            <AdminListIcon folder="item-icon" :icon="m.icon" frame-class="size-9" />
             <span class="flex-1">{{ m.name || "未命名" }}</span
             ><span class="text-xs text-muted">{{ m.rarity }}★ · {{ m.id }}</span>
           </button>

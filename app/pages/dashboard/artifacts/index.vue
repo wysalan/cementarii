@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 definePageMeta({ layout: "admin" });
 
 type Item = {
@@ -30,7 +28,7 @@ const columns = [
       <UButton
         to="/dashboard/artifacts/new"
         icon="i-lucide-plus"
-        label="新增"
+        label="新增聖遺物"
         color="primary"
         variant="solid"
       />
@@ -61,16 +59,11 @@ const columns = [
         :to="(c) => `/dashboard/artifacts/${c.slug}`"
       >
         <template #cell-icon="{ item }">
-          <img
-            v-if="item.icon"
-            :src="`${storageConfig.baseUrl}/relic-icon/${item.icon}.webp`"
-            alt=""
-            class="size-10 rounded bg-elevated"
-            loading="lazy"
-          />
+          <AdminListIcon folder="relic-icon" :icon="item.icon" />
         </template>
         <template #cell-name="{ item }">
-          {{ item.name }} <span class="text-muted text-xs">{{ item.slug }}</span>
+          <span class="block font-semibold text-highlighted">{{ item.name || "未命名" }}</span
+          ><span class="block font-normal text-muted text-xs mt-1">{{ item.slug }}</span>
         </template>
         <template #cell-maxRarity="{ item }">
           {{

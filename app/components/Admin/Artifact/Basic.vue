@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { ArtifactDraft } from "#shared/admin/schemas";
 
-const props = defineProps<{ isNew: boolean; versions: string[] }>();
+defineProps<{ isNew: boolean; versions: string[] }>();
 const state = defineModel<ArtifactDraft>({ required: true });
 const text = computed(() => state.value.i18n["zh-TW"]);
 
 const rarityItems = [1, 2, 3, 4, 5].map((n) => ({ label: "★".repeat(n), value: n }));
-const versionItems = computed(() => props.versions.map((v) => ({ label: v, value: v })));
 const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
 
 const BONUSES = [
@@ -18,7 +17,12 @@ const BONUSES = [
 
 <template>
   <div class="grid gap-4 sm:grid-cols-2">
-    <AdminSourceField label="slug" name="slug" help="前台網址用，建立後不能修改" required>
+    <AdminSourceField
+      label="網址代稱（slug）"
+      name="slug"
+      help="前台網址用，建立後不能修改"
+      required
+    >
       <UInput v-model="state.slug" :disabled="!isNew" class="w-full" />
     </AdminSourceField>
     <AdminSourceField label="遊戲 ID" name="id" help="建立後不能修改" required>
@@ -28,7 +32,7 @@ const BONUSES = [
       <UInput v-model="text.name" class="w-full" />
     </AdminSourceField>
     <AdminSourceField label="實裝版本" name="releasedIn" required>
-      <USelect v-model="state.releasedIn" :items="versionItems" class="w-full" />
+      <AdminVersionSelect v-model="state.releasedIn" :versions="versions" />
     </AdminSourceField>
     <AdminSourceField label="最低稀有度" name="minRarity" required>
       <USelect v-model="state.minRarity" :items="rarityItems" class="w-full" />
@@ -45,9 +49,8 @@ const BONUSES = [
     :name="`i18n.zh-TW.${b.key}`"
     :help="'help' in b ? b.help : undefined"
   >
-    <UTextarea
+    <AdminTextarea
       :model-value="text[b.key] ?? ''"
-      autoresize
       :rows="2"
       class="w-full"
       @update:model-value="(v) => (text[b.key] = nullable(v))"

@@ -30,12 +30,18 @@ useHead({ title: "Cementarii 後台", meta: [{ name: "robots", content: "noindex
       </template>
 
       <template #default="{ collapsed }">
-        <UNavigationMenu :collapsed="collapsed" :items="links" orientation="vertical" />
+        <UNavigationMenu
+          :ui="{ list: 'space-y-1', link: 'py-3 px-3' }"
+          :collapsed="collapsed"
+          :items="links"
+          orientation="vertical"
+        />
       </template>
 
       <template #footer="{ collapsed }">
         <UButton
           to="/"
+          aria-label="回到前台"
           icon="i-lucide-external-link"
           :label="collapsed ? undefined : '回到前台'"
           variant="ghost"
@@ -48,3 +54,52 @@ useHead({ title: "Cementarii 後台", meta: [{ name: "robots", content: "noindex
     <slot />
   </UDashboardGroup>
 </template>
+
+<style>
+:root:not(.dark) .admin-page {
+  --ui-primary: var(--color-gold-700);
+  --ui-text-dimmed: var(--color-navy-500);
+}
+.admin-page :where([data-slot="body"]) {
+  scroll-padding-block: 1rem 6rem;
+}
+.admin-page input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.admin-page input[type="number"]::-webkit-inner-spin-button,
+.admin-page input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.admin-form :where([data-slot="root"], [data-slot="container"], .grid > *, fieldset) {
+  min-width: 0;
+}
+.admin-form :where(input, textarea, button[role="combobox"]) {
+  min-height: 2.5rem;
+}
+.admin-form :where(summary) {
+  line-height: 1.6;
+}
+.admin-form :where(th, td) {
+  padding-block: 0.4rem;
+}
+.admin-form :where([data-slot="help"]) {
+  line-height: 1.6;
+}
+/* 編輯頁的通知要避開底部儲存列。 */
+@media (max-width: 767px) {
+  body:has(.admin-save-bar) ol[data-slot="viewport"][data-expanded] {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 639px) {
+  .admin-page :where(input, textarea, button[role="combobox"]) {
+    font-size: 1rem;
+  }
+  .admin-form :where(input[type="date"], input[type="datetime-local"]) {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+</style>

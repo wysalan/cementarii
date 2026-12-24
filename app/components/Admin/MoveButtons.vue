@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** 用同一組可見索引處理拖曳與按鈕排序，放開把手時才變動表單。 */
-const list = defineModel<unknown[]>({ required: true });
+const emit = defineEmits<{ move: [from: number, to: number]; remove: [] }>();
 const props = defineProps<{ index: number; indices: number[] }>();
 const position = computed(() => props.indices.indexOf(props.index));
 function move(offset: number) {
-  moveVisible(list.value, props.indices, props.index, props.indices[position.value + offset] ?? -1);
+  const to = props.indices[position.value + offset];
+  if (to !== undefined) emit("move", props.index, to);
 }
 
 let row: HTMLElement | undefined;
@@ -64,7 +65,7 @@ function drop(e: PointerEvent) {
   if (e.pointerId !== pointer) return;
   const to = Number(rowAt(e.clientX, e.clientY)?.dataset.loreIndex);
   cancel();
-  moveVisible(list.value, props.indices, props.index, to);
+  if (props.indices.includes(to) && to !== props.index) emit("move", props.index, to);
 }
 onBeforeUnmount(cancel);
 </script>
@@ -111,7 +112,7 @@ onBeforeUnmount(cancel);
       variant="ghost"
       color="error"
       aria-label="刪除"
-      @click.prevent="list.splice(index, 1)"
+      @click.prevent="emit('remove')"
     />
   </div>
 </template>

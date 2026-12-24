@@ -37,6 +37,11 @@ defineSlots<{
   actions(props: { state: T; isNew: boolean; defaults?: T }): unknown;
 }>();
 
+const listPath = computed(() => {
+  const base = "/dashboard/" + props.entity;
+  const previous = import.meta.client ? window.history.state?.back : undefined;
+  return typeof previous === "string" && previous.startsWith(base + "?") ? previous : base;
+});
 const adminFetch = useAdminApi();
 const toast = useToast();
 const form = useTemplateRef("form");
@@ -46,6 +51,11 @@ const path = computed(() => `${props.entity}/${encodeURIComponent(props.id ?? ""
 const isNew = computed(() => props.id === undefined);
 
 const original = ref<T>();
+const displayTitle = computed(() => {
+  const saved = original.value as { i18n?: { "zh-TW"?: { name?: string } } } | undefined;
+  const name = saved?.i18n?.["zh-TW"]?.name;
+  return name && !isNew.value ? name : props.title;
+});
 const state = ref<T>();
 const hash = ref<string>();
 const restoredFrom = ref<number>();
@@ -190,6 +200,15 @@ async function remove() {
 
 // 發布與改回草稿：要先儲存修改
 const status = computed(() => (state.value as { status?: string } | undefined)?.status);
+const statusBadge = computed(() => {
+  if (!props.publishable || isNew.value || !status.value) return;
+  const published = status.value === "published";
+  return {
+    label: published ? "已發布" : "草稿",
+    color: published ? "success" : "neutral",
+    variant: "subtle",
+  } as const;
+});
 const publishing = ref(false);
 /** confirm：檢查只有警告時，確認後再發布 */
 async function togglePublish(confirm = false) {
@@ -269,79 +288,106 @@ const tabs = computed(() => [
 </script>
 
 <template>
-  <AdminPanel :title="title">
+  <AdminPanel :title="displayTitle">
+    <template #trailing>
+      <UBadge v-if="statusBadge" v-bind="statusBadge" class="shrink-0" />
+    </template>
     <template #actions>
-      <div class="flex items-center gap-2" :inert="saving">
-        <slot v-if="state" name="actions" :state="state" :is-new="isNew" :defaults="isNew ? original : undefined" />
-        <AdminAssetsMissing v-if="state" :assets="images" />
-        <UPopover v-if="changes.length">
-          <UButton
-            variant="ghost"
-            color="warning"
-            :label="`${changes.length} 項未儲存`"
-            class="hidden sm:inline-flex"
+      <div class="hidden md:flex items-center gap-2">
+        <UButton label="全部還原" :disabled="busy || !dirty" @click="revert" />
+        <UButton
+          label="儲存"
+          color="primary"
+          variant="solid"
+          :loading="saving"
+          :disabled="busy || !dirty || !state"
+          @click="form?.submit()"
+        />
+      </div>
+    </template>
+    <UAlert v-if="loadError" color="error" :title="loadError" />
+    <div v-else-if="state" :inert="saving" class="pb-24 md:pb-0 flex flex-col gap-5 min-w-0">
+      <div class="flex flex-col gap-3 lg:flex-row lg:justify-between lg:items-center">
+        <UButton
+          :to="listPath"
+          icon="i-lucide-arrow-left"
+          label="返回列表"
+          variant="link"
+          class="self-start shrink-0 px-0"
+        />
+        <div class="flex flex-wrap items-center gap-2">
+          <slot
+            v-if="state"
+            name="actions"
+            :state="state"
+            :is-new="isNew"
+            :defaults="isNew ? original : undefined"
           />
-          <template #content>
-            <div class="p-3 max-w-[90vw] w-120 max-h-[70vh] overflow-auto">
-              <AdminDiffList :entries="changes" />
-            </div>
-          </template>
-        </UPopover>
-        <template v-if="publishable && !isNew && status">
-          <UBadge
-            :label="status === 'published' ? '已發布' : '草稿'"
-            :color="status === 'published' ? 'success' : 'neutral'"
-            variant="subtle"
-          />
-          <UTooltip :text="dirty ? '先儲存修改' : ''" :disabled="busy || !dirty">
+          <AdminAssetsMissing v-if="state" :assets="images" />
+          <UPopover v-if="changes.length">
+            <UButton
+              variant="ghost"
+              color="warning"
+              :label="`${changes.length} 項未儲存`"
+              icon="i-lucide-list-checks"
+            />
+            <template #content>
+              <div class="p-3 max-w-[90vw] w-120 max-h-[70vh] overflow-auto">
+                <AdminDiffList :entries="changes" />
+              </div>
+            </template>
+          </UPopover>
+          <UTooltip v-if="statusBadge" :text="dirty ? '先儲存修改' : ''" :disabled="busy || !dirty">
             <UButton
               :label="status === 'published' ? '改回草稿' : '發布'"
               :aria-label="status === 'published' ? '改回草稿' : '發布'"
               :icon="status === 'published' ? 'i-lucide-eye-off' : 'i-lucide-send'"
-              :disabled="dirty"
+              :disabled="dirty || busy"
               :loading="publishing"
-              :ui="{ label: 'hidden sm:inline' }"
               @click="togglePublish()"
             />
           </UTooltip>
-        </template>
-        <UBadge
-          v-if="restoredFrom"
-          :label="`還原自 #${restoredFrom}`"
-          color="info"
-          variant="subtle"
-        />
-        <div class="hidden md:flex items-center gap-2">
-          <UButton label="全部還原" :disabled="busy || !dirty" @click="revert" />
-          <UButton
-            label="儲存"
-            color="primary"
-            variant="solid"
-            :loading="saving"
-            :disabled="busy || !dirty || !state"
-            @click="form?.submit()"
+          <UBadge
+            v-if="restoredFrom"
+            :label="`還原自 #${restoredFrom}`"
+            color="info"
+            variant="subtle"
           />
         </div>
-        <UButton
-          v-if="!isNew && state"
-          icon="i-lucide-trash-2"
-          color="error"
-          variant="ghost"
-          aria-label="刪除"
-          @click="((deleteRefs = []), (deleteOpen = true))"
-        />
       </div>
-    </template>
-
-    <UAlert v-if="loadError" color="error" :title="loadError" />
-    <div v-else-if="state" :inert="saving" class="pb-20 md:pb-0">
-      <UForm ref="form" :schema="schema" :state="state" @submit="save" @error="onFormError">
+      <UForm
+        class="admin-form min-w-0 rounded-xl border border-default bg-default p-4 sm:p-6 lg:p-7"
+        ref="form"
+        :schema="schema"
+        :state="state"
+        @submit="save"
+        @error="onFormError"
+      >
+        <USelect
+          v-if="showTabs"
+          v-model="tab"
+          :items="
+            tabs.map((s) => ({
+              value: s.value,
+              label: s.label + (errorCount(s.value) ? ' · ' + errorCount(s.value) + ' 個錯誤' : ''),
+            }))
+          "
+          aria-label="編輯分頁"
+          icon="i-lucide-panels-top-left"
+          class="xl:hidden w-full mb-4"
+          size="lg"
+        />
         <UTabs
           v-if="showTabs"
           v-model="tab"
           :items="tabs"
           class="w-full"
-          :ui="{ list: 'overflow-x-auto', trigger: 'shrink-0' }"
+          variant="link"
+          :ui="{
+            list: 'hidden xl:flex overflow-x-auto overflow-y-hidden justify-start mb-4',
+            trigger: 'shrink-0 flex-none px-3',
+            content: 'min-w-0',
+          }"
         >
           <template #content="{ item }">
             <AdminHistory
@@ -357,7 +403,7 @@ const tabs = computed(() => [
             >
               <slot :state="state" :is-new="isNew" :section="String(item.value)" />
             </AdminLocaleTabs>
-            <div v-else class="flex flex-col gap-4 pt-2">
+            <div v-else class="flex flex-col gap-6 pt-2 min-w-0">
               <slot :state="state" :is-new="isNew" :section="String(item.value)" />
             </div>
           </template>
@@ -369,17 +415,26 @@ const tabs = computed(() => [
           <slot :state="state" :is-new="isNew" :section="sectionItems[0]!.value" />
         </div>
       </UForm>
+      <div v-if="!isNew" class="border-t border-default pt-4 flex justify-end">
+        <UButton
+          icon="i-lucide-trash-2"
+          color="error"
+          variant="ghost"
+          label="刪除這筆資料"
+          @click="((deleteRefs = []), (deleteOpen = true))"
+        />
+      </div>
     </div>
 
     <!-- 手機版：儲存列固定在底部 -->
     <div
       v-if="state"
-      class="md:hidden fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-default bg-default p-3"
+      class="admin-save-bar md:hidden fixed inset-x-0 bottom-0 z-20 flex items-center gap-2 border-t border-default bg-default p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
     >
       <span class="text-sm text-muted flex-1">{{
         dirty ? `${changes.length} 項未儲存` : "沒有修改"
       }}</span>
-      <UButton label="還原" :disabled="busy || !dirty" @click="revert" />
+      <UButton label="全部還原" :disabled="busy || !dirty" @click="revert" />
       <UButton
         label="儲存"
         color="primary"

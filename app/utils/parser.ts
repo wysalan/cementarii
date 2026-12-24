@@ -54,9 +54,14 @@ export function parseDescriptionText(
   );
 }
 
-export function parseTalentAttributes(ability: Ability, level: number) {
+export function parseTalentAttributes(
+  ability: Ability,
+  level: number,
+  source: "level" | "shared" = "level",
+) {
   const params = ability.parameters ?? {};
-  return (ability.labelsByLevel?.[level - 1] ?? ability.labels ?? []).map((label) => {
+  const overrides = source === "level" ? ability.labelsByLevel?.[level - 1] : null;
+  return (overrides ?? ability.labels ?? []).map((label) => {
     const [text, formatPart] = label.split("|");
     const value = formatPart?.replace(
       /\{(param\d+):([\w]+)\}/g,

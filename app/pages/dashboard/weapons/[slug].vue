@@ -122,11 +122,10 @@ const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
       <UButton
         v-if="!isNew"
         icon="i-lucide-eye"
-        label="預覽"
+        label="預覽存檔"
         aria-label="預覽（已儲存的內容）"
         :to="`/dashboard/preview/weapon/${state.slug}`"
         target="_blank"
-        :ui="{ label: 'hidden sm:inline' }"
       />
     </template>
     <template #default="{ state, isNew, section }">
@@ -140,9 +139,8 @@ const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
       <AdminWeaponRefinement v-else-if="section === 'refinement'" :model-value="state" />
       <AdminCosts v-else-if="section === 'costs'" v-model="state.costs" :groups="COST_GROUPS" />
       <AdminSourceField v-else-if="section === 'story'" label="故事" name="i18n.zh-TW.story">
-        <UTextarea
+        <AdminTextarea
           :model-value="state.i18n['zh-TW'].story ?? ''"
-          autoresize
           :rows="12"
           class="w-full"
           @update:model-value="(v) => (state.i18n['zh-TW'].story = nullable(v))"

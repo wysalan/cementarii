@@ -17,7 +17,14 @@ const typeItems = [
 ];
 const filterItems = [{ label: "全部", value: "all" }, ...typeItems];
 
-const add = () => voicelines.value.push({ type: "friendship", title: "", text: "" });
+function add() {
+  q.value = "";
+  voicelines.value.push({
+    type: filter.value === "battle" ? "battle" : "friendship",
+    title: "",
+    text: "",
+  });
+}
 const keyOf = loreRowKey();
 const indices = computed(() => voicelines.value.flatMap((row, i) => (visible(row) ? [i] : [])));
 </script>
@@ -28,6 +35,9 @@ const indices = computed(() => voicelines.value.flatMap((row, i) => (visible(row
       <UInput v-model="q" icon="i-lucide-search" placeholder="標題或內容" class="sm:w-64" />
       <USelect v-model="filter" :items="filterItems" class="sm:w-32" />
     </div>
+    <p v-if="!indices.length" class="text-sm py-3 text-muted" role="status">
+      {{ voicelines.length ? "沒有符合篩選條件的語音" : "尚未新增語音" }}
+    </p>
     <template v-for="(v, i) in voicelines" :key="keyOf(v)">
       <details :data-lore-index="i" v-show="visible(v)" class="rounded-lg border border-default">
         <summary class="cursor-pointer p-2 sm:p-3 flex flex-wrap items-center gap-1 sm:gap-2">
@@ -38,7 +48,12 @@ const indices = computed(() => voicelines.value.flatMap((row, i) => (visible(row
           />
           <span class="font-medium flex-1 min-w-16 truncate">{{ v.title || "（未命名）" }}</span>
           <AdminSourceTag name="語音" :label="v.title" :item="v" />
-          <AdminMoveButtons :indices="indices" v-model="voicelines" :index="i" />
+          <AdminMoveButtons
+            :indices="indices"
+            :index="i"
+            @move="(from, to) => moveVisible(voicelines, indices, from, to)"
+            @remove="voicelines.splice(i, 1)"
+          />
         </summary>
         <div class="flex flex-col gap-3 p-3 pt-0">
           <div class="grid gap-3 sm:grid-cols-3">
@@ -50,7 +65,7 @@ const indices = computed(() => voicelines.value.flatMap((row, i) => (visible(row
             </UFormField>
           </div>
           <UFormField label="內容" :name="`${base}.${i}.text`" required>
-            <UTextarea v-model="v.text" autoresize :rows="2" :maxrows="20" class="w-full" />
+            <AdminTextarea v-model="v.text" :rows="2" :maxrows="20" class="w-full" />
           </UFormField>
           <AdminCharacterVoiceUnlock :voice="v" :base="`${base}.${i}`" />
         </div>

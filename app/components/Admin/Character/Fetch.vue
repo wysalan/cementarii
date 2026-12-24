@@ -300,7 +300,6 @@ function apply() {
     label="從來源擷取"
     aria-label="從來源擷取"
     :loading="loading"
-    :ui="{ label: 'hidden sm:inline' }"
     @click="run"
   />
 
@@ -308,7 +307,7 @@ function apply() {
     v-if="!isNew && state.sourceRefs.hoyowiki"
     icon="i-lucide-search"
     aria-label="重新選擇來源"
-    title="重新選擇來源"
+    label="重選來源"
     @click="searchOpen = true"
     :disabled="loading"
   />

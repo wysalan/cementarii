@@ -95,11 +95,10 @@ function labelOf(path: string) {
       <UButton
         v-if="!isNew"
         icon="i-lucide-eye"
-        label="預覽"
+        label="預覽存檔"
         aria-label="預覽（已儲存的內容）"
         :to="`/dashboard/preview/artifact/${state.slug}`"
         target="_blank"
-        :ui="{ label: 'hidden sm:inline' }"
       />
     </template>
     <template #default="{ state, isNew, section }">

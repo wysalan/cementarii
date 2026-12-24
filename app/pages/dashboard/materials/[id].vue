@@ -116,9 +116,8 @@ const nullable = (v: string) => (v.trim() ? v : null);
       </div>
 
       <AdminSourceField label="說明" name="i18n.zh-TW.description">
-        <UTextarea
+        <AdminTextarea
           :model-value="state.i18n['zh-TW'].description ?? ''"
-          autoresize
           :rows="3"
           class="w-full"
           @update:model-value="(v) => (state.i18n['zh-TW'].description = nullable(String(v)))"

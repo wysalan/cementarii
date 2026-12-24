@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 definePageMeta({ layout: "admin" });
 
 type Item = {
@@ -32,7 +30,7 @@ const columns = [
       <UButton
         to="/dashboard/weapons/new"
         icon="i-lucide-plus"
-        label="新增"
+        label="新增武器"
         color="primary"
         variant="solid"
       />
@@ -63,15 +61,11 @@ const columns = [
         :to="(c) => `/dashboard/weapons/${c.slug}`"
       >
         <template #cell-icon="{ item }">
-          <img
-            :src="`${storageConfig.baseUrl}/weapon-icon/${item.icon}.webp`"
-            alt=""
-            class="size-10 rounded bg-elevated"
-            loading="lazy"
-          />
+          <AdminListIcon folder="weapon-icon" :icon="item.icon" />
         </template>
         <template #cell-name="{ item }">
-          {{ item.name }} <span class="text-muted text-xs">{{ item.slug }}</span>
+          <span class="block font-semibold text-highlighted">{{ item.name || "未命名" }}</span
+          ><span class="block font-normal text-muted text-xs mt-1">{{ item.slug }}</span>
         </template>
         <template #cell-weaponType="{ item }">{{ t(`weaponType.${item.weaponType}`) }}</template>
         <template #cell-rarity="{ item }">{{ "★".repeat(item.rarity) }}</template>

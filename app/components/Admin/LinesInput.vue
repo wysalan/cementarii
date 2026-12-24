@@ -22,10 +22,9 @@ function onInput(v: string) {
 </script>
 
 <template>
-  <UTextarea
+  <AdminTextarea
     :model-value="text"
     :placeholder="placeholder"
-    autoresize
     :rows="3"
     class="w-full"
     @update:model-value="(v) => onInput(String(v))"

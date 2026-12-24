@@ -23,7 +23,14 @@ const extra = computed(() => Object.entries(stats.value.base.extra ?? {}));
 function setExtra(entries: [string, number][]) {
   stats.value.base.extra = entries.length ? Object.fromEntries(entries) : undefined;
 }
-const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 0]]);
+const available = computed(() =>
+  propItems.value.filter((p) => !extra.value.some(([key]) => key === p.value)),
+);
+function addExtra() {
+  const prop =
+    available.value.find((p) => p.value === "FIGHT_PROP_ELEMENT_MASTERY") ?? available.value[0];
+  if (prop) setExtra([...extra.value, [prop.value, 0]]);
+}
 </script>
 
 <template>
@@ -36,13 +43,13 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
     </AdminSourceField>
   </div>
 
-  <div class="grid gap-4 sm:grid-cols-3">
+  <div class="grid gap-5 lg:grid-cols-3">
     <div v-for="b in BASE" :key="b.key" class="flex flex-col gap-2">
       <AdminSourceField :label="`1 級${b.label}`" :name="`stats.base.${b.key}`" required>
         <UInput v-model.number="stats.base[b.key]" type="number" step="any" class="w-full" />
       </AdminSourceField>
       <AdminSourceField :label="`${b.label}成長曲線`" :name="`stats.curves.${b.key}`" required>
-        <UInput v-model="stats.curves[b.key]" class="w-full" />
+        <AdminCurveSelect v-model="stats.curves[b.key]" kind="character" />
       </AdminSourceField>
     </div>
   </div>
@@ -53,11 +60,15 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
     help="突破屬性以外，1 級就有的屬性"
   >
     <div class="flex flex-col gap-2">
-      <div v-for="([prop, value], i) in extra" :key="i" class="flex items-center gap-2">
+      <div
+        v-for="([prop, value], i) in extra"
+        :key="i"
+        class="flex flex-col sm:flex-row sm:items-center gap-3"
+      >
         <USelect
           :model-value="prop"
-          :items="propItems"
-          class="w-48"
+          :items="propItems.filter((p) => p.value === prop || available.includes(p))"
+          class="w-full sm:w-48"
           @update:model-value="
             (v) => setExtra(extra.map((e, j) => (j === i ? [String(v), e[1]] : e)))
           "
@@ -66,7 +77,7 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
           :model-value="value"
           type="number"
           step="any"
-          class="w-32"
+          class="w-full sm:w-32"
           @update:model-value="
             (v) => setExtra(extra.map((e, j) => (j === i ? [e[0], Number(v)] : e)))
           "
@@ -84,6 +95,7 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
         label="新增屬性"
         variant="ghost"
         class="self-start"
+        :disabled="!available.length"
         @click="addExtra"
       />
     </div>
@@ -106,7 +118,12 @@ const addExtra = () => setExtra([...extra.value, ["FIGHT_PROP_ELEMENT_MASTERY", 
           <tr v-for="(p, i) in stats.promotions" :key="i">
             <td class="pe-2 text-muted">{{ i }}</td>
             <td class="pe-2 py-1">
-              <UInput v-model.number="p.maxLevel" type="number" size="sm" class="w-20" />
+              <USelect
+                v-model="p.maxLevel"
+                :items="[20, 40, 50, 60, 70, 80, 90]"
+                size="sm"
+                class="w-20"
+              />
             </td>
             <td v-for="b in BASE" :key="b.key" class="pe-2 py-1">
               <UInput v-model.number="p[b.key]" type="number" step="any" size="sm" class="w-32" />

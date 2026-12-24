@@ -18,7 +18,7 @@ const items = EDITABLE_LOCALES.map((value) => ({
     :ui="{ list: 'justify-start', trigger: 'flex-none' }"
   >
     <template #content="{ item }">
-      <div class="flex flex-col gap-4 pt-2">
+      <div class="flex flex-col gap-6 pt-4 min-w-0">
         <slot :locale="item.value" />
       </div>
     </template>

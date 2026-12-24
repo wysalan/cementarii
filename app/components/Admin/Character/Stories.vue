@@ -27,14 +27,19 @@ const indices = computed(() => stories.value.map((_, i) => i));
       <summary class="cursor-pointer p-2 sm:p-3 flex flex-wrap items-center gap-1 sm:gap-2">
         <span class="font-medium flex-1 min-w-16 truncate">{{ s.title || "（未命名）" }}</span>
         <AdminSourceTag name="故事" :label="s.title" :item="s" />
-        <AdminMoveButtons :indices="indices" v-model="stories" :index="i" />
+        <AdminMoveButtons
+          :indices="indices"
+          :index="i"
+          @move="(from, to) => moveVisible(stories, indices, from, to)"
+          @remove="stories.splice(i, 1)"
+        />
       </summary>
       <div class="flex flex-col gap-3 p-3 pt-0">
         <UFormField label="標題" :name="`${base}.${i}.title`" required>
           <UInput v-model="s.title" class="w-full" />
         </UFormField>
         <UFormField label="內容" :name="`${base}.${i}.text`">
-          <UTextarea v-model="s.text" autoresize :rows="4" :maxrows="30" class="w-full" />
+          <AdminTextarea v-model="s.text" :rows="4" :maxrows="30" class="w-full" />
         </UFormField>
         <div class="grid gap-3 sm:grid-cols-2">
           <UFormField label="第二段標題" :name="`${base}.${i}.title2`">
@@ -53,9 +58,8 @@ const indices = computed(() => stories.value.map((_, i) => i));
           </UFormField>
         </div>
         <UFormField label="第二段內容" :name="`${base}.${i}.text2`">
-          <UTextarea
+          <AdminTextarea
             :model-value="s.text2 ?? ''"
-            autoresize
             :rows="2"
             :maxrows="30"
             class="w-full"

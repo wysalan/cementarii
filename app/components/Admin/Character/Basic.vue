@@ -30,8 +30,12 @@ const rarityItems = [4, 5].map((n) => ({ label: "★".repeat(n), value: n }));
 
 /** 空字串存成 NULL */
 const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
-const nullableNumber = (v: unknown) =>
-  v === "" || v === null || v === undefined ? null : Number(v);
+const dateOptions = (n: number, unit: string) => [
+  { value: 0, label: "未設定" },
+  ...Array.from({ length: n }, (_, i) => ({ value: i + 1, label: i + 1 + unit })),
+];
+const months = dateOptions(12, "月");
+const days = dateOptions(31, "日");
 
 // 實裝時間以 UTC+8 顯示與輸入
 const OFFSET = 8 * 3600e3;
@@ -54,8 +58,13 @@ const VOICE_ACTORS = [
 </script>
 
 <template>
-  <div class="grid gap-4 sm:grid-cols-2">
-    <AdminSourceField label="slug" name="slug" help="前台網址用，建立後不能修改" required>
+  <div class="grid gap-5 sm:grid-cols-2">
+    <AdminSourceField
+      label="網址代稱（slug）"
+      name="slug"
+      help="前台網址用，建立後不能修改"
+      required
+    >
       <UInput v-model="state.slug" :disabled="!isNew" class="w-full" />
     </AdminSourceField>
     <AdminSourceField label="遊戲 ID" name="gameId" required>
@@ -71,6 +80,9 @@ const VOICE_ACTORS = [
         @update:model-value="(v) => (text.title = nullable(v))"
       />
     </AdminSourceField>
+  </div>
+  <h3 class="border-t border-default pt-5 font-semibold text-highlighted">角色屬性</h3>
+  <div class="grid gap-5 sm:grid-cols-2">
     <AdminSourceField label="元素" name="element">
       <USelect
         :model-value="state.element ?? NONE"
@@ -90,6 +102,9 @@ const VOICE_ACTORS = [
     <AdminSourceField label="體型" name="bodyType" required>
       <USelect v-model="state.bodyType" :items="bodyItems" class="w-full" />
     </AdminSourceField>
+  </div>
+  <h3 class="border-t border-default pt-5 font-semibold text-highlighted">角色資料</h3>
+  <div class="grid gap-5 sm:grid-cols-2">
     <AdminSourceField label="所屬代碼" name="association" required>
       <UInputMenu
         v-model="state.association"
@@ -134,24 +149,25 @@ const VOICE_ACTORS = [
     </AdminSourceField>
     <AdminSourceField label="生日" name="birthMonth">
       <div class="flex items-center gap-2">
-        <UInput
-          :model-value="String(state.birthMonth ?? '')"
-          type="number"
-          placeholder="月"
-          class="w-20"
-          @update:model-value="(v) => (state.birthMonth = nullableNumber(v))"
+        <USelect
+          :model-value="state.birthMonth ?? 0"
+          :items="months"
+          class="flex-1"
+          aria-label="出生月份"
+          @update:model-value="(v) => (state.birthMonth = v || null)"
         />
-        <span>月</span>
-        <UInput
-          :model-value="String(state.birthDay ?? '')"
-          type="number"
-          placeholder="日"
-          class="w-20"
-          @update:model-value="(v) => (state.birthDay = nullableNumber(v))"
+        <USelect
+          :model-value="state.birthDay ?? 0"
+          :items="days"
+          class="flex-1"
+          aria-label="出生日期"
+          @update:model-value="(v) => (state.birthDay = v || null)"
         />
-        <span>日</span>
       </div>
     </AdminSourceField>
+  </div>
+  <h3 class="border-t border-default pt-5 font-semibold text-highlighted">版本與實裝時間</h3>
+  <div class="grid gap-5 sm:grid-cols-2">
     <AdminSourceField label="實裝版本" name="releasedIn" required>
       <AdminVersionSelect v-model="state.releasedIn" :versions="versions" />
     </AdminSourceField>
@@ -168,8 +184,9 @@ const VOICE_ACTORS = [
     </AdminSourceField>
   </div>
 
+  <h3 class="border-t border-default pt-5 font-semibold text-highlighted">介紹與圖片</h3>
   <AdminSourceField label="簡介" name="i18n.zh-TW.description" required>
-    <UTextarea v-model="text.description" autoresize :rows="2" class="w-full" />
+    <AdminTextarea v-model="text.description" :rows="2" class="w-full" />
   </AdminSourceField>
 
   <div class="grid gap-4 sm:grid-cols-2">
@@ -204,17 +221,14 @@ const VOICE_ACTORS = [
           (v) => (text.voiceActors = v ? null : { en: '', ja: '', ko: '', zhCN: '' })
         "
       />
-      <div v-if="text.voiceActors" class="grid gap-2 sm:grid-cols-2">
-        <UInput
+      <div v-if="text.voiceActors" class="grid gap-4 sm:grid-cols-2">
+        <UFormField
           v-for="va in VOICE_ACTORS"
           :key="va.key"
-          v-model="text.voiceActors[va.key]"
-          class="w-full"
-        >
-          <template #leading>
-            <span class="text-xs text-muted">{{ va.label }}</span>
-          </template>
-        </UInput>
+          :label="va.label"
+          :name="'i18n.zh-TW.voiceActors.' + va.key"
+          ><UInput v-model="text.voiceActors[va.key]" class="w-full"
+        /></UFormField>
       </div>
     </div>
   </AdminSourceField>

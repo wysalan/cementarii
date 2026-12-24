@@ -37,7 +37,7 @@ function add() {
       :key="i"
       class="rounded-lg border border-default p-3 flex flex-col gap-3"
     >
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
         <AdminAsset
           v-if="o.images.icon"
           :asset="portraitAssetsOf(o.images)[0]!"
@@ -58,12 +58,23 @@ function add() {
           @click="outfits.splice(i, 1)"
         />
       </div>
-      <div class="grid gap-3 sm:grid-cols-4">
+      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <UFormField label="衣裝 ID" :name="`${base}.${i}.outfitId`">
           <UInput v-model.number="o.outfitId" type="number" class="w-full" />
         </UFormField>
-        <UFormField label="變體" :name="`${base}.${i}.variant`" help="一般為 default">
-          <UInput v-model="o.variant" class="w-full" />
+        <UFormField label="變體" :name="`${base}.${i}.variant`" help="旅行者可選擇空或螢">
+          <USelect
+            v-model="o.variant"
+            :items="[
+              { label: '一般', value: 'default' },
+              { label: '空', value: 'aether' },
+              { label: '螢', value: 'lumine' },
+              ...(['default', 'aether', 'lumine'].includes(o.variant)
+                ? []
+                : [{ label: o.variant, value: o.variant }]),
+            ]"
+            class="w-full"
+          />
         </UFormField>
         <UFormField label="名稱" :name="`${base}.${i}.i18n.zh-TW.name`" required>
           <UInput v-model="o.i18n['zh-TW'].name" class="w-full" />
@@ -93,9 +104,8 @@ function add() {
         </UFormField>
       </div>
       <UFormField label="說明" :name="`${base}.${i}.i18n.zh-TW.description`">
-        <UTextarea
+        <AdminTextarea
           :model-value="o.i18n['zh-TW'].description ?? ''"
-          autoresize
           :rows="2"
           class="w-full"
           @update:model-value="

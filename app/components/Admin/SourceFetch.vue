@@ -172,7 +172,6 @@ const sameAsSource = computed(() => !fields.value.length);
     label="從來源擷取"
     aria-label="從來源擷取"
     :loading="loading"
-    :ui="{ label: 'hidden sm:inline' }"
     @click="searchOpen = true"
   />
 

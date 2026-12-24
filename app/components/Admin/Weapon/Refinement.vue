@@ -8,7 +8,6 @@ const params = computed(() => state.value.refinementParams);
 
 const nullable = (v: unknown) => (String(v ?? "").trim() ? String(v) : null);
 const rank = ref(1);
-const rankItems = [1, 2, 3, 4, 5].map((r) => ({ label: `精煉 ${r} 階`, value: r }));
 const placeholder = (i: number) => `{${i}}`;
 const addParam = () => params.value.push(["", "", "", "", ""]);
 </script>
@@ -28,18 +27,26 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
       name="i18n.zh-TW.effectDescription"
       help="精煉數值用 {0}、{1}… 表示"
     >
-      <UTextarea
+      <AdminTextarea
         :model-value="text.effectDescription ?? ''"
-        autoresize
         :rows="4"
         class="w-full font-mono text-sm"
         @update:model-value="(v) => (text.effectDescription = nullable(v))"
       />
     </AdminSourceField>
     <div class="flex flex-col gap-2">
-      <div class="flex items-center gap-2">
-        <span class="text-sm">預覽</span>
-        <USelect v-model="rank" :items="rankItems" size="sm" class="w-32" />
+      <div class="flex items-center gap-4 text-sm">
+        <span class="text-muted">預覽</span>
+        <USlider
+          v-model="rank"
+          :min="1"
+          :max="5"
+          :step="1"
+          aria-label="精煉預覽階級"
+          :aria-valuetext="`精煉 ${rank} 階`"
+          class="h-10 flex-1 max-w-64"
+        />
+        <span class="font-medium tabular-nums">精煉 {{ rank }} 階</span>
       </div>
       <p
         class="text-sm rounded-md bg-elevated p-3"
@@ -54,7 +61,9 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
     help="一列一個參數，依序對應 {0}、{1}…"
   >
     <div class="overflow-x-auto">
-      <table class="text-sm min-w-max">
+      <table
+        class="text-sm min-w-max [&_tr>:first-child]:sticky [&_tr>:first-child]:left-0 [&_tr>:first-child]:z-10 [&_tr>:first-child]:bg-default"
+      >
         <thead>
           <tr class="text-muted text-left">
             <th class="pe-2 font-normal">參數</th>
@@ -84,7 +93,7 @@ const addParam = () => params.value.push(["", "", "", "", ""]);
     </div>
     <UButton
       icon="i-lucide-plus"
-      label="參數"
+      label="新增精煉參數"
       size="xs"
       variant="ghost"
       class="mt-1"

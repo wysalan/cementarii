@@ -37,7 +37,7 @@ const duplicated = (i: number) => {
       class="flex flex-col sm:flex-row gap-2 sm:items-start border-b border-default pb-2 sm:border-0 sm:pb-0"
     >
       <div class="flex flex-col gap-1 sm:w-56 shrink-0">
-        <div class="flex gap-2">
+        <div class="flex items-center gap-2">
           <UInput
             v-model="row.key"
             :placeholder="props.keyLabel ?? '名稱'"
@@ -51,7 +51,7 @@ const duplicated = (i: number) => {
             variant="ghost"
             color="neutral"
             aria-label="移除"
-            class="sm:hidden"
+            class="size-10 justify-center sm:hidden"
             @click="(rows.splice(i, 1), emit())"
           />
         </div>
@@ -63,11 +63,10 @@ const duplicated = (i: number) => {
           variant="subtle"
         />
       </div>
-      <UTextarea
+      <AdminTextarea
         v-if="multiline"
         v-model="row.value"
         :placeholder="props.valueLabel ?? '內容'"
-        autoresize
         :rows="1"
         class="w-full"
         @update:model-value="emit"
@@ -84,13 +83,13 @@ const duplicated = (i: number) => {
         variant="ghost"
         color="neutral"
         aria-label="移除"
-        class="hidden sm:inline-flex"
+        class="hidden size-10 justify-center sm:inline-flex"
         @click="(rows.splice(i, 1), emit())"
       />
     </div>
     <UButton
       icon="i-lucide-plus"
-      label="新增"
+      :label="'新增' + (keyLabel ?? '項目')"
       variant="ghost"
       class="self-start"
       @click="rows.push({ key: '', value: '' })"

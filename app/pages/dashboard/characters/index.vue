@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 definePageMeta({ layout: "admin" });
 
 type Item = {
@@ -34,7 +32,7 @@ const columns = [
       <UButton
         to="/dashboard/characters/new"
         icon="i-lucide-plus"
-        label="新增"
+        label="新增角色"
         color="primary"
         variant="solid"
       />
@@ -65,15 +63,11 @@ const columns = [
         :to="(c) => `/dashboard/characters/${c.slug}`"
       >
         <template #cell-icon="{ item }">
-          <img
-            :src="`${storageConfig.baseUrl}/avatar-icon/${item.icon}.webp`"
-            alt=""
-            class="size-10 rounded-full bg-elevated"
-            loading="lazy"
-          />
+          <AdminListIcon folder="avatar-icon" :icon="item.icon" />
         </template>
         <template #cell-name="{ item }">
-          {{ item.name }} <span class="text-muted text-xs">{{ item.slug }}</span>
+          <span class="block font-semibold text-highlighted">{{ item.name || "未命名" }}</span
+          ><span class="block font-normal text-muted text-xs mt-1">{{ item.slug }}</span>
         </template>
         <template #cell-element="{ item }">
           {{ item.element ? t(`element.${item.element}`) : "—" }}
