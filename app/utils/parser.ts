@@ -1,5 +1,5 @@
 import type { CharacterData } from "@/types/api";
-import { LINK_TYPE, resolveLink, stripKeyword } from "../../shared/sources/glossary";
+import { LINK_TYPE, resolveLink, stripKeyword } from "#shared/sources/glossary";
 
 type Ability = CharacterData["abilities"][number];
 type Glossary = CharacterData["glossary"];
