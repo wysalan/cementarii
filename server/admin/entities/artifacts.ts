@@ -12,6 +12,7 @@ export type ArtifactListItem = {
   status: string;
   icon: string | null;
   releasedIn: string;
+  updatedAt: Date;
 };
 
 const ZH = "zh-TW" as const;
@@ -100,6 +101,7 @@ export const artifacts: AdminEntity<string, ArtifactDraft, ArtifactListItem> = {
             string | null
           >`(select icon from artifact_pieces p where p.set_id = ${t.artifactSets.id} order by p.slot limit 1)`,
           releasedIn: t.artifactSets.releasedIn,
+          updatedAt: t.artifactSets.updatedAt,
         })
         .from(t.artifactSets)
         .leftJoin(t.artifactSetI18n, zhTW)

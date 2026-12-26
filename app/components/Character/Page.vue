@@ -92,7 +92,10 @@ onMounted(() => {
   mounted.value = true;
   const img = new Image();
   img.crossOrigin = "anonymous";
-  img.src = `${storageConfig.baseUrl}/avatar-img/${characterData.value?.images?.gacha}.webp`;
+  img.src = assetUrl(
+    `avatar-img/${characterData.value?.images?.gacha}`,
+    characterData.value?.updatedAt,
+  );
   img.onload = () => {
     imageColors.value.color = getColorSync(img);
     imageColors.value.palette = getPaletteSync(img, { colorCount: 5 });
@@ -132,7 +135,7 @@ const outfitImgs = computed(() => ({
     <!-- 立繪背景（排除 header 列） -->
     <div
       class="fixed -z-1 inset-x-0 top-17 bottom-0 bg-cover bg-center"
-      :style="`background-image: url(${storageConfig.baseUrl}/avatar-img/${outfitImgs?.AvatarImg}.webp)`"
+      :style="`background-image: url(${assetUrl(`avatar-img/${outfitImgs?.AvatarImg}`, displayData.updatedAt)})`"
     ></div>
     <div
       class="fixed -z-1 inset-0 bg-linear-to-t from-black/10 via-transparent to-black/10 pointer-events-none"

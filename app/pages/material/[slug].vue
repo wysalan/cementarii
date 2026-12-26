@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { siteConfig, storageConfig } from "@/site.config";
+import { siteConfig } from "@/site.config";
 import { useUserStore } from "@/stores/User";
 definePageMeta({
   layout: "detail",
@@ -52,7 +52,7 @@ useSeoMeta({
         :class="rarityGradient(data.rarity)"
       >
         <NuxtImg
-          :src="`${storageConfig.baseUrl}/item-icon/${data.icon}.webp`"
+          :src="assetUrl(`item-icon/${data.icon}`, data.updatedAt)"
           class="w-45 h-45 max-md:py-5 object-contain"
         />
         <div class="absolute top-3 left-5 flex">
@@ -93,7 +93,7 @@ useSeoMeta({
                 class="flex items-center gap-2 rounded-lg p-2 bg-parchment-100/60 dark:bg-navy-950/60 hover:ring-1 hover:ring-gold-500"
               >
                 <NuxtImg
-                  :src="`${storageConfig.baseUrl}/${group.folder}/${item.icon}.webp`"
+                  :src="assetUrl(`${group.folder}/${item.icon}`, item.updatedAt)"
                   alt=""
                   width="40"
                   height="40"

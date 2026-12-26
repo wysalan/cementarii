@@ -15,6 +15,7 @@ export default defineCachedEventHandler(async (event) => {
       birthMonth: true,
       images: true,
       enhancedIn: true,
+      updatedAt: true,
     },
     with: {
       i18n: {

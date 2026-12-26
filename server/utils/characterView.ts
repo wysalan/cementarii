@@ -13,7 +13,7 @@ export async function loadCharacterView(
   const character = await db.query.characters.findFirst({
     where: (c, { and, eq }) =>
       drafts ? eq(c.slug, slug) : and(eq(c.slug, slug), eq(c.status, "published")),
-    columns: { id: false, status: false, sourceRefs: false, createdAt: false, updatedAt: false },
+    columns: { id: false, status: false, sourceRefs: false, createdAt: false },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),
@@ -38,7 +38,7 @@ export async function loadCharacterView(
         columns: { characterId: false, materialId: false },
         with: {
           material: {
-            columns: { id: true, rarity: true, icon: true },
+            columns: { id: true, rarity: true, icon: true, updatedAt: true },
             with: {
               i18n: {
                 where: (t, { eq }) => eq(t.locale, lang),

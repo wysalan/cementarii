@@ -10,7 +10,7 @@ export async function loadArtifactView(
   const artifact = await db.query.artifactSets.findFirst({
     where: (a, { and, eq }) =>
       drafts ? eq(a.slug, slug) : and(eq(a.slug, slug), eq(a.status, "published")),
-    columns: { status: false, sourceRefs: false, createdAt: false, updatedAt: false },
+    columns: { status: false, sourceRefs: false, createdAt: false },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),

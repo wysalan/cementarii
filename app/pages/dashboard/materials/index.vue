@@ -9,6 +9,7 @@ type Item = {
   category: string;
   rarity: number;
   icon: string;
+  updatedAt: string;
   releasedIn: string | null;
 };
 
@@ -61,7 +62,7 @@ const columns = [
         :to="(m) => `/dashboard/materials/${m.id}`"
       >
         <template #cell-icon="{ item }">
-          <AdminListIcon folder="item-icon" :icon="item.icon" />
+          <AdminListIcon folder="item-icon" :icon="item.icon" :updated-at="item.updatedAt" />
         </template>
         <template #cell-category="{ item }">
           {{

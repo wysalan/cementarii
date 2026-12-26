@@ -8,6 +8,7 @@ type Item = {
   maxRarity: number;
   status: string;
   icon: string | null;
+  updatedAt: string;
   releasedIn: string;
 };
 
@@ -59,7 +60,7 @@ const columns = [
         :to="(c) => `/dashboard/artifacts/${c.slug}`"
       >
         <template #cell-icon="{ item }">
-          <AdminListIcon folder="relic-icon" :icon="item.icon" />
+          <AdminListIcon folder="relic-icon" :icon="item.icon" :updated-at="item.updatedAt" />
         </template>
         <template #cell-name="{ item }">
           <span class="block font-semibold text-highlighted">{{ item.name || "未命名" }}</span

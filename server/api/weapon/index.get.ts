@@ -11,6 +11,7 @@ export default defineCachedEventHandler(async (event) => {
       rarity: true,
       substatType: true,
       images: true,
+      updatedAt: true,
     },
     with: {
       i18n: {

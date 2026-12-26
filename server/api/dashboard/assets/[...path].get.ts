@@ -1,7 +1,7 @@
 import { bucketOf } from "../../../admin/assets";
 import { ASSET_TARGET } from "#shared/sources/assets";
 
-/** 直接從 R2 讀圖，剛寫入或覆蓋的圖片不受對外網址的快取影響 */
+/** 直接從 R2 讀圖，本機開發時用來顯示剛寫入模擬 R2 的圖片 */
 export default defineEventHandler(async (event) => {
   const target = getRouterParam(event, "path") ?? "";
   if (!ASSET_TARGET.test(target)) throw createError({ statusCode: 404 });

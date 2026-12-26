@@ -10,7 +10,7 @@ export async function loadWeaponView(
   const weapon = await db.query.weapons.findFirst({
     where: (w, { and, eq }) =>
       drafts ? eq(w.slug, slug) : and(eq(w.slug, slug), eq(w.status, "published")),
-    columns: { status: false, sourceRefs: false, createdAt: false, updatedAt: false },
+    columns: { status: false, sourceRefs: false, createdAt: false },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),
@@ -21,7 +21,7 @@ export async function loadWeaponView(
         columns: { weaponId: false, materialId: false },
         with: {
           material: {
-            columns: { id: true, rarity: true, icon: true },
+            columns: { id: true, rarity: true, icon: true, updatedAt: true },
             with: {
               i18n: {
                 where: (t, { eq }) => eq(t.locale, lang),

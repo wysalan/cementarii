@@ -82,7 +82,7 @@ const materialCalculationResult = computed(() => {
     >
       <div class="flex flex-row justify-start items-center gap-3">
         <NuxtImg
-          :src="`${storageConfig.baseUrl}/avatar-icon/${outfitImgs?.AvatarIcon}.webp`"
+          :src="assetUrl(`avatar-icon/${outfitImgs?.AvatarIcon}`, data.updatedAt)"
           class="w-15 h-15 rounded-sm"
           :class="
             data.rarity === 4

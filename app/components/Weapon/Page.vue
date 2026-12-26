@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { WeaponData } from "@/types/api";
-import { siteConfig, storageConfig } from "@/site.config";
+import { siteConfig } from "@/site.config";
 import curve from "@/data/curve.json";
 import { useUserStore } from "@/stores/User";
 const store = useUserStore();
@@ -92,7 +92,7 @@ const materialCalculationResult = computed(() => {
         :class="rarityGradient(weaponData.rarity)"
       >
         <NuxtImg
-          :src="`${storageConfig.baseUrl}/weapon-icon/${weaponData.images?.gacha}.webp`"
+          :src="assetUrl(`weapon-icon/${weaponData.images?.gacha}`, weaponData.updatedAt)"
           :alt="weaponData.name"
           class="h-full rotate-20"
         />
@@ -111,7 +111,7 @@ const materialCalculationResult = computed(() => {
           </div>
           <div class="flex flex-row items-center gap-3">
             <NuxtImg
-              :src="`${storageConfig.baseUrl}/weapon-icon/${weaponData.images?.icon}.webp`"
+              :src="assetUrl(`weapon-icon/${weaponData.images?.icon}`, weaponData.updatedAt)"
               :alt="t('weapon.iconAlt', { name: weaponData.name })"
               class="w-10 h-10 rounded-sm bg-linear-to-b"
               :class="rarityGradient(weaponData.rarity)"

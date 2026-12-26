@@ -29,6 +29,7 @@ export type CharacterListItem = {
   status: string;
   icon: string;
   releasedIn: string;
+  updatedAt: Date;
 };
 
 const ZH = "zh-TW" as const;
@@ -267,6 +268,7 @@ export const characters: AdminEntity<string, CharacterDraft, CharacterListItem> 
           status: t.characters.status,
           icon: sql<string>`${t.characters.images}->>'icon'`,
           releasedIn: t.characters.releasedIn,
+          updatedAt: t.characters.updatedAt,
         })
         .from(t.characters)
         .leftJoin(t.characterI18n, zhTW)

@@ -73,7 +73,7 @@ const bonuses = computed(() => {
           :class="rarityGradient(artifactData.maxRarity)"
         >
           <NuxtImg
-            :src="`${storageConfig.baseUrl}/relic-icon/${currentPiece?.icon}.webp`"
+            :src="assetUrl(`relic-icon/${currentPiece?.icon}`, artifactData.updatedAt)"
             :alt="currentPiece?.name"
             width="128"
             height="128"
