@@ -93,9 +93,13 @@ function createEditorAssets(list: Ref<ImageAsset[]>) {
     const queued = pending.get(a.target);
     if (queued) return queued.preview;
     if (present.value[a.target] === false) return sourceUrl(a);
-    if (written.value[a.target])
-      return `/api/dashboard/assets/${a.target}?v=${written.value[a.target]}`;
-    return `${storageConfig.baseUrl}/${a.target}.webp`;
+    const url = `${storageConfig.baseUrl}/${a.target}.webp`;
+    const version = written.value[a.target];
+    if (!version) return url;
+    // 加上版本參數避開 CDN 的舊圖；本機開發寫入的是模擬的 R2，只能從 API 讀
+    return import.meta.dev
+      ? `/api/dashboard/assets/${a.target}?v=${version}`
+      : `${url}?v=${version}`;
   }
   function fromSource(a: ImageAsset) {
     if (present.value[a.target] === false && !pending.has(a.target))
