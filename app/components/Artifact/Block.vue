@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 import type { ArtifactListItem } from "@/types/api";
 const { data } = defineProps<{ data: ArtifactListItem }>();
 </script>
@@ -13,7 +11,7 @@ const { data } = defineProps<{ data: ArtifactListItem }>();
   >
     <div class="relative">
       <NuxtImg
-        :src="`${storageConfig.baseUrl}/relic-icon/${data.icon}.webp`"
+        :src="assetUrl(`relic-icon/${data.icon}`, data.updatedAt)"
         :alt="data.name"
         width="96"
         height="96"

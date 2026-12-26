@@ -4,7 +4,7 @@ export default defineCachedEventHandler(async (event) => {
 
   const artifacts = await db.query.artifactSets.findMany({
     where: (a, { eq }) => eq(a.status, "published"),
-    columns: { id: true, slug: true, maxRarity: true },
+    columns: { id: true, slug: true, maxRarity: true, updatedAt: true },
     with: {
       i18n: {
         where: (t, { eq }) => eq(t.locale, lang),

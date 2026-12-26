@@ -8,6 +8,7 @@ export type WishItem = {
   name: string;
   rarity: number;
   icon: string;
+  updatedAt?: string;
 };
 
 export type WishRecord = {

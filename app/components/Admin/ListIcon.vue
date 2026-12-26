@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 const props = defineProps<{
   folder: "avatar-icon" | "weapon-icon" | "relic-icon" | "item-icon";
   icon: string | null;
+  updatedAt?: string;
   frameClass?: string;
 }>();
 
 const src = computed(() =>
-  props.icon?.trim() ? `${storageConfig.baseUrl}/${props.folder}/${props.icon.trim()}.webp` : null,
+  props.icon?.trim() ? assetUrl(`${props.folder}/${props.icon.trim()}`, props.updatedAt) : null,
 );
 const broken = ref(false);
 watch(src, () => (broken.value = false));

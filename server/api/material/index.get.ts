@@ -4,7 +4,7 @@ export default defineCachedEventHandler(async (event) => {
 
   const materials = await db.query.materials.findMany({
     orderBy: (m, { asc }) => [asc(m.id)],
-    columns: { id: true, rarity: true, icon: true },
+    columns: { id: true, rarity: true, icon: true, updatedAt: true },
     with: {
       // 多取一份英文名稱，讓搜尋可以用英文找
       i18n: {

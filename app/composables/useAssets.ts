@@ -1,7 +1,6 @@
 import type { InjectionKey, Ref } from "vue";
 import type { ImageAsset } from "#shared/sources/assets";
 import { LUNARIS_URL } from "#shared/sources/images";
-import { storageConfig } from "@/site.config";
 
 /** 轉成 webp（瀏覽器不支援輸出 webp 時回傳 undefined） */
 async function toWebp(file: File): Promise<Blob | undefined> {
@@ -93,13 +92,10 @@ function createEditorAssets(list: Ref<ImageAsset[]>) {
     const queued = pending.get(a.target);
     if (queued) return queued.preview;
     if (present.value[a.target] === false) return sourceUrl(a);
-    const url = `${storageConfig.baseUrl}/${a.target}.webp`;
     const version = written.value[a.target];
-    if (!version) return url;
-    // 加上版本參數避開 CDN 的舊圖；本機開發寫入的是模擬的 R2，只能從 API 讀
-    return import.meta.dev
-      ? `/api/dashboard/assets/${a.target}?v=${version}`
-      : `${url}?v=${version}`;
+    // 本機開發寫入的是模擬的 R2，只能從 API 讀
+    if (version && import.meta.dev) return `/api/dashboard/assets/${a.target}?v=${version}`;
+    return assetUrl(a.target, version);
   }
   function fromSource(a: ImageAsset) {
     if (present.value[a.target] === false && !pending.has(a.target))

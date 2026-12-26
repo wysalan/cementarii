@@ -6,6 +6,7 @@ interface Item {
   rarity: number;
   icon: string;
   count: number;
+  updatedAt?: string;
 }
 
 const { items } = defineProps<{ items: Item[] }>();

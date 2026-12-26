@@ -18,7 +18,7 @@ const avatar = computed(() => (store.useCostumeIcon && data.costumeIcon) || data
   >
     <div class="relative">
       <NuxtImg
-        :src="`${storageConfig.baseUrl}/avatar-icon/${avatar}.webp`"
+        :src="assetUrl(`avatar-icon/${avatar}`, data.updatedAt)"
         :alt="data.name"
         width="96"
         height="96"

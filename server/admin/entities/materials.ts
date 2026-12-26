@@ -10,6 +10,7 @@ export type MaterialListItem = {
   rarity: number;
   releasedIn: string | null;
   icon: string;
+  updatedAt: Date;
 };
 
 /** 引用這個素材的角色與武器（slug） */
@@ -66,6 +67,7 @@ export const materials: AdminEntity<number, MaterialDraft, MaterialListItem> = {
           rarity: t.materials.rarity,
           releasedIn: t.materials.releasedIn,
           icon: t.materials.icon,
+          updatedAt: t.materials.updatedAt,
         })
         .from(t.materials)
         .leftJoin(t.materialI18n, zhTW)

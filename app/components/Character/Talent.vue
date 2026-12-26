@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
 import type { CharacterData } from "@/types/api";
 const { data } = defineProps<{ data: CharacterData }>();
 const { t } = useI18n();
@@ -172,7 +171,7 @@ const needMaterials = (end: number) => sumMaterials(data.costs.talent.filter((s)
         >
           <NuxtImg
             v-if="item.ability.icon"
-            :src="`${storageConfig.baseUrl}/skill-icon/${item.ability.icon}.webp`"
+            :src="assetUrl(`skill-icon/${item.ability.icon}`, data.updatedAt)"
             :alt="item.ability.name"
             class="size-10"
           />
@@ -203,7 +202,7 @@ const needMaterials = (end: number) => sumMaterials(data.costs.talent.filter((s)
             >
               <NuxtImg
                 v-if="selectedItem.ability.icon"
-                :src="`${storageConfig.baseUrl}/skill-icon/${selectedItem.ability.icon}.webp`"
+                :src="assetUrl(`skill-icon/${selectedItem.ability.icon}`, data.updatedAt)"
                 :alt="selectedItem.ability.name"
                 class="size-10 mr-2"
               />

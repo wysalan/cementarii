@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 const { item, pity, status, emphasizeUp } = defineProps<{
   item: WishItem;
   /** 第幾抽出的 */
@@ -36,7 +34,7 @@ const faded = computed(() => emphasizeUp && status === "lost");
   >
     <div class="relative w-full">
       <NuxtImg
-        :src="`${storageConfig.baseUrl}/${folder}/${item.icon}.webp`"
+        :src="assetUrl(`${folder}/${item.icon}`, item.updatedAt)"
         :alt="item.name"
         width="96"
         height="96"

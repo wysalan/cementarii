@@ -12,6 +12,7 @@ export type WeaponListItem = {
   status: string;
   icon: string;
   releasedIn: string;
+  updatedAt: Date;
 };
 
 const ZH = "zh-TW" as const;
@@ -81,6 +82,7 @@ export const weapons: AdminEntity<string, WeaponDraft, WeaponListItem> = {
           status: t.weapons.status,
           icon: sql<string>`${t.weapons.images}->>'icon'`,
           releasedIn: t.weapons.releasedIn,
+          updatedAt: t.weapons.updatedAt,
         })
         .from(t.weapons)
         .leftJoin(t.weaponI18n, zhTW)

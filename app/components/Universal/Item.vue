@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
 import { useUserStore } from "@/stores/User";
 
 interface Item {
@@ -8,6 +7,7 @@ interface Item {
   rarity: number;
   icon: string;
   count: number;
+  updatedAt?: string;
 }
 
 const { data } = defineProps<{ data: Item }>();
@@ -49,7 +49,7 @@ const overlayClass = computed(() => (btnEl.value?.closest(".dark") ? "dark" : ""
         :class="rarityGradient(data.rarity)"
       >
         <NuxtImg
-          :src="`${storageConfig.baseUrl}/item-icon/${data.icon}.webp`"
+          :src="assetUrl(`item-icon/${data.icon}`, data.updatedAt)"
           :alt="data.name"
           class="w-15 h-15"
           placeholder
@@ -83,7 +83,7 @@ const overlayClass = computed(() => (btnEl.value?.closest(".dark") ? "dark" : ""
           :class="rarityGradient(data.rarity)"
         >
           <NuxtImg
-            :src="`${storageConfig.baseUrl}/item-icon/${data.icon}.webp`"
+            :src="assetUrl(`item-icon/${data.icon}`, data.updatedAt)"
             class="w-45 h-45 max-md:py-5 object-contain"
           />
           <div class="absolute top-3 left-5 flex">

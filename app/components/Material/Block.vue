@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
-
 import type { MaterialListItem } from "@/types/api";
 const { data } = defineProps<{ data: MaterialListItem }>();
 </script>
@@ -13,7 +11,7 @@ const { data } = defineProps<{ data: MaterialListItem }>();
   >
     <div class="relative">
       <NuxtImg
-        :src="`${storageConfig.baseUrl}/item-icon/${data.icon}.webp`"
+        :src="assetUrl(`item-icon/${data.icon}`, data.updatedAt)"
         :alt="data.name"
         width="96"
         height="96"

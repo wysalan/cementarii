@@ -9,6 +9,7 @@ type Item = {
   rarity: number;
   status: string;
   icon: string;
+  updatedAt: string;
   releasedIn: string;
 };
 
@@ -63,7 +64,7 @@ const columns = [
         :to="(c) => `/dashboard/characters/${c.slug}`"
       >
         <template #cell-icon="{ item }">
-          <AdminListIcon folder="avatar-icon" :icon="item.icon" />
+          <AdminListIcon folder="avatar-icon" :icon="item.icon" :updated-at="item.updatedAt" />
         </template>
         <template #cell-name="{ item }">
           <span class="block font-semibold text-highlighted">{{ item.name || "未命名" }}</span

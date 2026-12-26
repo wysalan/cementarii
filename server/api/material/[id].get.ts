@@ -9,7 +9,7 @@ export default defineCachedEventHandler(async (event) => {
   const material = Number.isSafeInteger(id)
     ? await db.query.materials.findFirst({
         where: (m, { eq }) => eq(m.id, id),
-        columns: { sourceRefs: false, createdAt: false, updatedAt: false },
+        columns: { sourceRefs: false, createdAt: false },
         with: {
           i18n: {
             where: (t, { eq }) => eq(t.locale, lang),
@@ -34,14 +34,24 @@ export default defineCachedEventHandler(async (event) => {
   } = tables;
   const [characters, weapons] = await Promise.all([
     db
-      .selectDistinct({ slug: c.slug, name: ci.name, icon: sql<string>`${c.images}->>'icon'` })
+      .selectDistinct({
+        slug: c.slug,
+        name: ci.name,
+        icon: sql<string>`${c.images}->>'icon'`,
+        updatedAt: c.updatedAt,
+      })
       .from(cc)
       .innerJoin(c, eq(c.id, cc.characterId))
       .innerJoin(ci, and(eq(ci.characterId, c.id), eq(ci.locale, lang)))
       .where(and(eq(cc.materialId, id), eq(c.status, "published")))
       .orderBy(ci.name, c.slug),
     db
-      .selectDistinct({ slug: w.slug, name: wi.name, icon: sql<string>`${w.images}->>'icon'` })
+      .selectDistinct({
+        slug: w.slug,
+        name: wi.name,
+        icon: sql<string>`${w.images}->>'icon'`,
+        updatedAt: w.updatedAt,
+      })
       .from(wc)
       .innerJoin(w, eq(w.id, wc.weaponId))
       .innerJoin(wi, and(eq(wi.weaponId, w.id), eq(wi.locale, lang)))

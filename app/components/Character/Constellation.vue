@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { storageConfig } from "@/site.config";
 import type { CharacterData } from "@/types/api";
 const { data } = defineProps<{ data: CharacterData }>();
 const { t } = useI18n();
@@ -102,7 +101,7 @@ const resolvePopover = useAbilityPopover(data, abilities);
         >
           <NuxtImg
             v-if="constellation.icon"
-            :src="`${storageConfig.baseUrl}/skill-icon/${constellation.icon}.webp`"
+            :src="assetUrl(`skill-icon/${constellation.icon}`, data.updatedAt)"
             :alt="constellation?.name"
             class="size-10"
           />
@@ -134,7 +133,7 @@ const resolvePopover = useAbilityPopover(data, abilities);
             >
               <NuxtImg
                 v-if="selectedItem.icon"
-                :src="`${storageConfig.baseUrl}/skill-icon/${selectedItem.icon}.webp`"
+                :src="assetUrl(`skill-icon/${selectedItem.icon}`, data.updatedAt)"
                 :alt="selectedItem.name"
                 class="size-10 mr-2"
               />
