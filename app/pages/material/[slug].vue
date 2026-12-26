@@ -17,6 +17,22 @@ if (event && error.value?.status === 404) {
 }
 
 const store = useUserStore();
+const groups = computed(() =>
+  [
+    {
+      title: "使用此素材的角色",
+      path: "character",
+      folder: "avatar-icon",
+      items: data.value?.usedBy?.characters,
+    },
+    {
+      title: "使用此素材的武器",
+      path: "weapon",
+      folder: "weapon-icon",
+      items: data.value?.usedBy?.weapons,
+    },
+  ].filter((group) => group.items?.length),
+);
 
 useSeoMeta({
   title: () => `${data.value?.name || "找不到素材"} | ${siteConfig.title}`,
@@ -68,17 +84,41 @@ useSeoMeta({
             <p>{{ source }}</p>
           </div>
         </div>
+        <section v-for="group in groups" :key="group.path">
+          <h2 class="font-semibold mb-3">{{ group.title }}（{{ group.items?.length }}）</h2>
+          <ul class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <li v-for="item in group.items" :key="item.slug">
+              <NuxtLink
+                :to="`/${group.path}/${item.slug}`"
+                class="flex items-center gap-2 rounded-lg p-2 bg-parchment-100/60 dark:bg-navy-950/60 hover:ring-1 hover:ring-gold-500"
+              >
+                <NuxtImg
+                  :src="`${storageConfig.baseUrl}/${group.folder}/${item.icon}.webp`"
+                  alt=""
+                  width="40"
+                  height="40"
+                  loading="lazy"
+                  class="shrink-0 size-10"
+                />
+                <span class="text-sm">{{ item.name }}</span>
+              </NuxtLink>
+            </li>
+          </ul>
+        </section>
       </div>
     </div>
   </main>
   <main v-else>
-    <div class="container mx-auto pt-5 pb-10">
-      <p v-if="error?.status === 404" class="text-lg">目前無此素材資料</p>
-      <template v-else>
-        <p>{{ t("common.error.server") }}</p>
-        <p>{{ t("common.error.statusCode", { code: error?.status }) }}</p>
-        <p>{{ t("common.error.statusText", { message: error?.statusText }) }}</p>
-      </template>
+    <UIErrorMessage
+      v-if="error?.status === 404"
+      :status="404"
+      title="找不到素材"
+      description="目前無此素材資料"
+    />
+    <div v-else class="container mx-auto pt-5 pb-10">
+      <p>{{ t("common.error.server") }}</p>
+      <p>{{ t("common.error.statusCode", { code: error?.status }) }}</p>
+      <p>{{ t("common.error.statusText", { message: error?.statusText }) }}</p>
     </div>
   </main>
 </template>

@@ -24,3 +24,6 @@ logs
 !.env.example
 
 .wrangler
+
+# Local documentation
+/docs/

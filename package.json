@@ -2,6 +2,9 @@
   "name": "cementarii",
   "private": true,
   "type": "module",
+  "imports": {
+    "#shared/*": "./shared/*.ts"
+  },
   "scripts": {
     "build": "nuxt build",
     "dev": "nuxt dev",
@@ -25,6 +28,7 @@
     "@pinia/nuxt": "^0.11.3",
     "colorthief": "^3.5.0",
     "drizzle-orm": "^0.45.4",
+    "jose": "^6.3.1",
     "nuxt": "^4.6.4",
     "pg": "^8.23.1",
     "pinia": "^3.0.4",
@@ -38,7 +42,6 @@
     "@types/node": "^25.9.9",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11",
-    "genshin-db": "5.2.15",
     "oxfmt": "^0.77.0",
     "oxlint": "^1.92.0",
     "tsx": "^4.23.15",

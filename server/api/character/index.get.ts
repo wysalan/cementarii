@@ -3,6 +3,7 @@ export default defineCachedEventHandler(async (event) => {
   const lang = await getLocale(event);
 
   const characters = await db.query.characters.findMany({
+    where: (c, { eq }) => eq(c.status, "published"),
     orderBy: (c, { asc, desc }) => [desc(c.releasedAt), asc(c.gameId), asc(c.id)],
     columns: {
       slug: true,

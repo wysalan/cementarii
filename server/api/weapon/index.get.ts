@@ -3,6 +3,7 @@ export default defineCachedEventHandler(async (event) => {
   const lang = await getLocale(event);
 
   const weapons = await db.query.weapons.findMany({
+    where: (w, { eq }) => eq(w.status, "published"),
     columns: {
       id: true,
       slug: true,

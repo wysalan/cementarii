@@ -1,15 +1,8 @@
 import type { CharacterData } from "@/types/api";
+import { LINK_TYPE, resolveLink, stripKeyword } from "#shared/sources/glossary";
+
 type Ability = CharacterData["abilities"][number];
 type Glossary = CharacterData["glossary"];
-
-const LINK_TYPE: Record<Ability["kind"], string> = {
-  normal_attack: "talent",
-  elemental_skill: "talent",
-  elemental_burst: "talent",
-  alternate_sprint: "talent",
-  passive: "passive",
-  constellation: "constellation",
-};
 
 function formatAttrParam(value: number, format: string): string {
   switch (format) {
@@ -61,39 +54,14 @@ export function parseDescriptionText(
   );
 }
 
-/** 去掉關鍵字前後的引號與書名號，例如「影舞」→ 影舞 */
-function stripKeyword(keyword: string): string {
-  return keyword.replace(/[「」『』《》〈〉]/g, "").trim();
-}
-
-/**
- * 找出 `{LINK}` 關鍵字對應的類型與名稱
- * 順序：名詞說明中的別名（`linkTo*`）→ 技能名稱 → 相關效果（`relatedEffects`）
- */
-function resolveLink(
-  keyword: string,
-  linkTypeOf: Map<string, string>,
-  glossary: Glossary | null,
-): [type: string, name: string] {
-  const aliases = [
-    ["effect", glossary?.linkToEffect],
-    ["talent", glossary?.linkToTalent],
-    ["passive", glossary?.linkToPassive],
-    ["constellation", glossary?.linkToConstellation],
-  ] as const;
-  for (const [type, map] of aliases) {
-    const target = map?.[keyword];
-    if (target) return [type, target];
-  }
-  const type = linkTypeOf.get(keyword);
-  if (type) return [type, keyword];
-  if (glossary?.relatedEffects?.[keyword] !== undefined) return ["effect", keyword];
-  return ["unknown", keyword];
-}
-
-export function parseTalentAttributes(ability: Ability, level: number) {
+export function parseTalentAttributes(
+  ability: Ability,
+  level: number,
+  source: "level" | "shared" = "level",
+) {
   const params = ability.parameters ?? {};
-  return (ability.labelsByLevel?.[level - 1] ?? ability.labels ?? []).map((label) => {
+  const overrides = source === "level" ? ability.labelsByLevel?.[level - 1] : null;
+  return (overrides ?? ability.labels ?? []).map((label) => {
     const [text, formatPart] = label.split("|");
     const value = formatPart?.replace(
       /\{(param\d+):([\w]+)\}/g,

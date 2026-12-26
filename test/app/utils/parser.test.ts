@@ -40,6 +40,19 @@ test("有每級格式時依等級挑選，沒有時用 labels", () => {
   assert.equal(parseTalentAttributes(single as never, 2)[0]!.value, "159.6%+174.8%");
 });
 
+test("編輯共用屬性時即時預覽名稱與格式，保留該等級的自訂設定", () => {
+  const ability = {
+    labels: ["傷害|{param1:P}"],
+    labelsByLevel: [["傷害|{param1:P}"], ["分級傷害|{param1:P}"]],
+    parameters: { param1: [0.1, 0.425] },
+  };
+  const preview = () => parseTalentAttributes(ability as never, 2, "shared");
+  assert.equal(preview()[0]!.text, "傷害");
+  ability.labels[0] = "蓄力傷害|{param1:F1P}";
+  assert.deepEqual(preview(), [{ text: "蓄力傷害", value: "42.5%" }]);
+  assert.equal(parseTalentAttributes(ability as never, 2)[0]!.text, "分級傷害");
+});
+
 test("性別標記依玩家性別取代，不限用字與順序", () => {
   assert.equal(parseStoryContent("{F#妳}{M#你}好", "", "male"), "你好");
   assert.equal(parseStoryContent("{F#妳}{M#你}好", "", "female"), "妳好");

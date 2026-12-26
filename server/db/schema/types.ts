@@ -65,3 +65,6 @@ export type WeaponStats = {
 
 /** 武器精煉等級（[參數索引][精煉 1～5 階的數值]） */
 export type RefinementParams = string[][];
+
+/** 各擷取來源上的 ID，第一次擷取時記下來，之後直接用 ID 擷取 */
+export type SourceRefs = { hoyowiki?: string };

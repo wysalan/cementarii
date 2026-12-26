@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { WishLogRow } from "@/utils/wishLog";
+
 const { itemList, itemStatus, items, storageError, importError, importResult, requestImport } =
   useWishData();
 
@@ -44,7 +46,7 @@ async function fetchFromGame() {
         // 被限流時等一下再試，最多重試兩次
         for (let attempt = 0; ; attempt++) {
           try {
-            return await $fetch("/api/wish/log", {
+            return await $fetch<{ list: WishLogRow[]; timezone: number | null }>("/api/wish/log", {
               method: "POST",
               body: { ...params, gachaType, endId },
             });

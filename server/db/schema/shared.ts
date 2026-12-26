@@ -31,3 +31,6 @@ export const weaponType = pgEnum("weapon_type", [
   "bow",
   "catalyst",
 ]);
+
+/** 發布狀態：草稿只在後台看得到 */
+export const contentStatus = pgEnum("content_status", ["draft", "published"]);
